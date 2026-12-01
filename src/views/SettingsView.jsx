@@ -1,0 +1,139 @@
+import React, { useRef, useState } from 'react';
+import { useDashboardStore } from '../store/dashboardStore';
+import { parseExpr, formulaIds, DEFAULT_THEME } from '../engine/calc';
+import { tableById } from '../engine/query';
+import { downloadCSV, downloadTemplate } from '../engine/exporters';
+import { fmtNum, setFmt, FMT } from '../engine/util';
+
+const PRESETS = { Forest: ['#174c33', '#c99a21', '#4f8a69', '#a84949', '#7aa38d', '#8d6e2f', '#2f6f8f', '#b57b9b', '#6b7f3a', '#555d57'], Ocean: ['#0b4f6c', '#f2a65a', '#20a4f3', '#c44536', '#6aa6b8', '#7d5ba6', '#2e8b57', '#d17a22', '#4a6fa5', '#555d57'], Slate: ['#334155', '#f59e0b', '#64748b', '#dc2626', '#0ea5e9', '#16a34a', '#a855f7', '#ea580c', '#475569', '#94a3b8'], Sunset: ['#7c2d12', '#f59e0b', '#be123c', '#0f766e', '#b45309', '#6d28d9', '#1d4ed8', '#4d7c0f', '#9a3412', '#57534e'] };
+const Row = ({ label, children, hint }) => <label className="wf"><span>{label}</span>{children}{hint && <small className="hint">{hint}</small>}</label>;
+
+function FormulaRow({ m, config, setConfig }) {
+  let err = ''; try { parseExpr(m.formula); const known = new Set([...Object.keys(config.measures), ...Object.keys(config.params), ...config.metrics.map((x) => x.id)]); const bad = formulaIds(m.formula).filter((i) => !known.has(i) && !['max', 'min', 'abs', 'round', 'iff'].includes(i)); if (bad.length) err = `Unknown: ${bad.join(', ')}`; } catch (e) { err = e.message; }
+  const upd = (patch) => setConfig({ metrics: config.metrics.map((x) => (x.id === m.id ? { ...x, ...patch } : x)) });
+  return (
+    <tr><td><input value={m.label} onChange={(e) => upd({ label: e.target.value })} /></td><td><code>{m.id}</code></td>
+      <td><input className={err ? 'bad' : ''} value={m.formula} onChange={(e) => upd({ formula: e.target.value })} />{err && <div className="err-inline">{err}</div>}</td>
+      <td><select value={m.format} onChange={(e) => upd({ format: e.target.value })}><option value="number">number</option><option value="percent">percent</option></select></td>
+      <td title={m.note}><label className="check"><input type="checkbox" checked={m.confirmed !== false} onChange={(e) => upd({ confirmed: e.target.checked })} />confirmed</label></td>
+      <td><button className="chip-x" onClick={() => setConfig({ metrics: config.metrics.filter((x) => x.id !== m.id) })}>×</button></td></tr>
+  );
+}
+const Color = ({ label, value, onChange }) => <label className="color-in"><input type="color" value={value} onChange={(e) => onChange(e.target.value)} />{label}</label>;
+
+function General({ ds, config, setConfig, pt }) {
+  const { resetConfig, importConfig, notify } = useDashboardStore(); const fileRef = useRef(null);
+  const setPrimary = (id) => { const t = tableById(ds, id); setConfig({ primaryTable: id, measures: {}, filters: t.cols.filter((c) => c.role === 'dimension').slice(0, 6).map((c) => ({ table: id, col: c.key })) }); notify('Main table changed — re-map measures, or use "Re-detect everything".'); };
+  const exportCfg = () => { const b = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `dashboard-config.json`; a.click(); };
+  const today = () => { const d = new Date(); setConfig({ params: { daysInMonth: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), daysElapsed: d.getDate() } }); };
+  return <>
+    <div className="panel-head"><h2>General</h2><div className="inline-ms"><button className="btn-secondary sm" onClick={exportCfg}>Export config (JSON)</button><button className="btn-secondary sm" onClick={() => fileRef.current.click()}>Import config</button><button className="btn-secondary sm" onClick={() => { resetConfig(); notify('Re-detected all settings from the workbook.'); }}>Re-detect everything</button>
+      <input ref={fileRef} type="file" hidden accept=".json" onChange={async (e) => { try { importConfig(JSON.parse(await e.target.files[0].text())); notify('Configuration imported.'); } catch (x) { notify(x.message); } e.target.value = ''; }} /></div></div>
+    <div className="form-grid"><Row label="Dashboard title"><input value={config.title} onChange={(e) => setConfig({ title: e.target.value })} /></Row><Row label="Unit label (e.g. L, Cr)"><input value={config.unit || ''} onChange={(e) => setConfig({ unit: e.target.value })} /></Row>
+      <Row label="Main fact table"><select value={config.primaryTable} onChange={(e) => setPrimary(e.target.value)}>{ds.tables.filter((t) => t.kind !== 'dimension').map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select></Row>
+      <Row label="Days in month"><input type="number" min="1" max="31" value={config.params.daysInMonth} onChange={(e) => setConfig({ params: { ...config.params, daysInMonth: +e.target.value } })} /></Row>
+      <Row label="Days elapsed" hint="Suggested from the latest day with data."><input type="number" min="0" max="31" value={config.params.daysElapsed} onChange={(e) => setConfig({ params: { ...config.params, daysElapsed: +e.target.value } })} /></Row></div>
+    <button className="btn-secondary sm" style={{ marginTop: 8 }} onClick={today}>Set days from today's date</button>
+    <label className="check" style={{ marginLeft: 0, marginTop: 10 }}><input type="checkbox" checked={config.filterBar?.show !== false} onChange={(e) => setConfig({ filterBar: { ...config.filterBar, show: e.target.checked } })} /> Show the filter bar on the dashboard</label>
+  </>;
+}
+function Appearance({ config, setConfig }) {
+  const th = config.theme; const set = (p) => setConfig({ theme: { ...th, ...p } }); const cv = config.canvas;
+  return <>
+    <div className="panel-head"><h2>Appearance</h2><button className="btn-secondary sm" onClick={() => set({ ...DEFAULT_THEME })}>Reset appearance</button></div>
+    <div className="form-grid"><Color label="Primary (header, bars)" value={th.primary} onChange={(v) => set({ primary: v, palette: [v, ...th.palette.slice(1)] })} /><Color label="Accent (target, highlights)" value={th.accent} onChange={(v) => set({ accent: v, palette: [th.palette[0], v, ...th.palette.slice(2)] })} /><Color label="Secondary" value={th.secondary} onChange={(v) => set({ secondary: v })} /><Color label="Page background" value={th.bg} onChange={(v) => set({ bg: v })} /></div>
+    <h3 className="sub">Chart colour palette</h3>
+    <div className="swatches">{Object.entries(PRESETS).map(([n, p]) => <div key={n} className={`swatch ${p.join() === th.palette.join() ? 'on' : ''}`} title={n} onClick={() => set({ palette: p, primary: p[0], accent: p[1] })}>{p.slice(0, 5).map((c) => <i key={c} style={{ background: c }} />)}</div>)}</div>
+    <div className="form-grid">{th.palette.map((c, i) => <Color key={i} label={`Series ${i + 1}`} value={c} onChange={(v) => set({ palette: th.palette.map((x, j) => (j === i ? v : x)) })} />)}</div>
+    <h3 className="sub">Layout</h3>
+    <div className="form-grid"><Row label={`Corner radius: ${th.radius}px`}><input type="range" min="0" max="24" value={th.radius} onChange={(e) => set({ radius: +e.target.value })} /></Row><Row label={`Text size: ${th.fontScale}%`}><input type="range" min="80" max="125" step="5" value={th.fontScale} onChange={(e) => set({ fontScale: +e.target.value })} /></Row>
+      <Row label="Density"><select value={th.density} onChange={(e) => set({ density: e.target.value })}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></Row>
+      <Row label="Panel style"><select value={th.panelStyle || 'card'} onChange={(e) => set({ panelStyle: e.target.value })}><option value="card">Card (shadow)</option><option value="flat">Flat (border)</option></select></Row>
+      <Row label={`Canvas row height: ${cv.rowHeight}px`} hint="Taller rows make every widget taller."><input type="range" min="20" max="60" step="2" value={cv.rowHeight} onChange={(e) => setConfig({ canvas: { ...cv, rowHeight: +e.target.value } })} /></Row>
+      <Row label={`Gap between widgets: ${cv.margin}px`}><input type="range" min="0" max="30" value={cv.margin} onChange={(e) => setConfig({ canvas: { ...cv, margin: +e.target.value } })} /></Row></div>
+    <p className="hint">Rearranging, resizing and adding widgets is done on the dashboard with the Customize button.</p>
+  </>;
+}
+function Numbers({ config, setConfig }) {
+  const f = config.format; const set = (p) => { setFmt({ ...f, ...p }); setConfig({ format: { ...f, ...p } }); };
+  return <>
+    <div className="panel-head"><h2>Number format</h2></div>
+    <div className="form-grid">
+      <Row label="Locale (separators)"><select value={f.locale} onChange={(e) => set({ locale: e.target.value })}>{[['en-IN', '1,23,456.78 (India)'], ['en-US', '123,456.78 (US)'], ['en-GB', '123,456.78 (UK)'], ['de-DE', '123.456,78 (Germany)'], ['fr-FR', '123 456,78 (France)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Row>
+      <Row label="Large numbers"><select value={f.compact} onChange={(e) => set({ compact: e.target.value })}>{[['none', 'Full numbers'], ['k', 'Thousands (K)'], ['lakh', 'Lakhs (L)'], ['crore', 'Crores (Cr)'], ['million', 'Millions (M)'], ['billion', 'Billions (B)']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select></Row>
+      <Row label="Decimals"><select value={f.decimals} onChange={(e) => set({ decimals: e.target.value === 'auto' ? 'auto' : +e.target.value })}><option value="auto">Automatic</option>{[0, 1, 2, 3].map((n) => <option key={n} value={n}>{n}</option>)}</select></Row>
+      <Row label="Percent decimals"><select value={f.pct} onChange={(e) => set({ pct: +e.target.value })}>{[0, 1, 2].map((n) => <option key={n} value={n}>{n}</option>)}</select></Row></div>
+    <p className="hint">Preview: {fmtNum(1234567.891)} · {fmtNum(42.5678)} · {fmtNum(0.0456)} · {(67.0345).toFixed(FMT.pct)}%</p>
+  </>;
+}
+function Measures({ ds, config, setConfig, pt }) {
+  const [nid, setNid] = useState(''); const numCols = pt.cols.filter((c) => c.type === 'number');
+  const setMeasure = (id, key) => { const next = { ...config.measures }; if (!key) delete next[id]; else next[id] = { table: pt.id, col: key, label: pt.cols.find((c) => c.key === key).label }; setConfig({ measures: next }); };
+  return <>
+    <div className="panel-head"><h2>Measures (column mapping)</h2><span className="hint">Variables for formulas. Detected automatically from <b>{pt.name}</b>.</span></div>
+    <div className="form-grid">{[['target', 'Target'], ['actual', 'Actual / current MTD'], ['ly', 'Last-year MTD'], ['l3m', 'L3M']].map(([id, lab]) => <Row key={id} label={<>{lab} <code>{id}</code></>}><select value={config.measures[id]?.col || ''} onChange={(e) => setMeasure(id, e.target.value)}><option value="">— not mapped —</option>{numCols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></Row>)}</div>
+    <h3 className="sub">Metric formulas</h3>
+    <p className="hint">Variables: measure ids above, <code>daysInMonth</code>, <code>daysElapsed</code>, other metric ids. Functions: max, min, abs, round, iff. A metric whose inputs are missing shows "N/A" with the reason.</p>
+    <div className="table-wrap"><table><thead><tr><th>Label</th><th>Id</th><th>Formula</th><th>Format</th><th>Definition</th><th /></tr></thead><tbody>{config.metrics.map((m) => <FormulaRow key={m.id} m={m} config={config} setConfig={setConfig} />)}</tbody></table></div>
+    <div className="rel-form"><input placeholder="new_metric_id" value={nid} onChange={(e) => setNid(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} /><button className="btn-secondary" disabled={!nid || /^\d/.test(nid) || config.metrics.some((m) => m.id === nid) || nid in config.measures || nid in config.params} onClick={() => { setConfig({ metrics: [...config.metrics, { id: nid, label: nid, formula: 'actual', format: 'number', confirmed: true }] }); setNid(''); }}>Add metric</button></div>
+    <p className="hint">CR and RR are company-specific. They start with the definitions from the previous dashboard version (flagged "unconfirmed") — edit them to match your business rule.</p>
+  </>;
+}
+function Filters({ ds, config, setConfig }) {
+  const fs = config.filters; const fb = config.filterBar || {};
+  const move = (i, d) => { const a = [...fs]; const j = i + d; if (j < 0 || j >= a.length) return; [a[i], a[j]] = [a[j], a[i]]; setConfig({ filters: a }); };
+  const setFb = (k, key, v) => setConfig({ filterBar: { ...fb, [k]: { ...(fb[k] || {}), [key]: v } } });
+  const avail = ds.tables.flatMap((t) => t.cols.filter((c) => ['dimension', 'date', 'day'].includes(c.role)).map((c) => ({ table: t.id, col: c.key, range: c.role !== 'dimension', label: `${c.label} (${t.name})` }))).filter((a) => !fs.some((f) => f.table === a.table && f.col === a.col));
+  return <>
+    <div className="panel-head"><h2>Filters</h2><span className="hint">Order, rename and choose single or multi-select. Add any column as a filter.</span></div>
+    {fs.map((f, i) => { const t = tableById(ds, f.table); const c = t?.cols.find((x) => x.key === f.col); const k = `${f.table}::${f.col}`; return (
+      <div className="fl-row" key={k}><code>{c?.label} <small>({t?.name})</small></code><input placeholder="display name" value={fb.labels?.[k] || ''} onChange={(e) => setFb('labels', k, e.target.value)} />
+        {!f.range && <label className="check"><input type="checkbox" checked={!!fb.single?.[k]} onChange={(e) => setFb('single', k, e.target.checked)} />single choice</label>}
+        <button className="btn-secondary sm" onClick={() => move(i, -1)} disabled={!i}>↑</button><button className="btn-secondary sm" onClick={() => move(i, 1)} disabled={i === fs.length - 1}>↓</button>
+        <button className="chip-x" onClick={() => setConfig({ filters: fs.filter((x) => x !== f) })}>×</button></div>); })}
+    <div className="rel-form"><select id="addFilter" defaultValue=""><option value="">Add a filter…</option>{avail.map((a) => <option key={`${a.table}::${a.col}`} value={`${a.table}::${a.col}`}>{a.label}</option>)}</select>
+      <button className="btn-secondary" onClick={() => { const v = document.getElementById('addFilter').value; if (!v) return; const a = avail.find((x) => `${x.table}::${x.col}` === v); setConfig({ filters: [...fs, { table: a.table, col: a.col, range: a.range }] }); }}>Add</button></div>
+  </>;
+}
+function Rules({ config, setConfig }) {
+  const rules = config.rules || []; const ids = [...config.metrics.map((m) => ({ id: m.id, label: m.label }))];
+  const upd = (i, p) => setConfig({ rules: rules.map((r, j) => (j === i ? { ...r, ...p } : r)) });
+  return <>
+    <div className="panel-head"><h2>Conditional formatting</h2><span className="hint">Colour a metric's value when it meets a condition. No thresholds are assumed — you set them. Applies to KPI cards and matrix columns. The first matching rule wins.</span></div>
+    {rules.map((r, i) => <div className="rules-row" key={i}><span>If</span><select value={r.metric} onChange={(e) => upd(i, { metric: e.target.value })}>{ids.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
+      <select value={r.op} onChange={(e) => upd(i, { op: e.target.value })}>{['>=', '>', '<', '<=', 'between'].map((o) => <option key={o}>{o}</option>)}</select>
+      <input type="number" value={r.value} onChange={(e) => upd(i, { value: +e.target.value })} />{r.op === 'between' && <><span>and</span><input type="number" value={r.value2 ?? r.value} onChange={(e) => upd(i, { value2: +e.target.value })} /></>}
+      <input type="color" value={r.color} onChange={(e) => upd(i, { color: e.target.value })} /><button className="chip-x" onClick={() => setConfig({ rules: rules.filter((_, j) => j !== i) })}>×</button></div>)}
+    <button className="btn-secondary" disabled={!ids.length} onClick={() => setConfig({ rules: [...rules, { metric: ids[0].id, op: '>=', value: 100, color: '#1a7f45' }] })}>+ Add rule</button>
+    {!rules.length && <p className="hint">No rules yet. Example: Achievement % ≥ 100 → green; Growth % &lt; 0 → red.</p>}
+  </>;
+}
+function Columns({ ds, config, setConfig }) {
+  const lab = config.columnLabels || {};
+  return <>
+    <div className="panel-head"><h2>Columns</h2><span className="hint">Rename columns everywhere (tables, charts, filters) and override how each is treated (dimension = filterable category, measure = summable number).</span></div>
+    {ds.tables.filter((t) => t.kind !== 'dimension').map((t) => <details key={t.id}><summary>{t.name} <small className="hint">({t.cols.length} columns)</small></summary><div className="table-wrap"><table><thead><tr><th>Source name</th><th>Display name</th><th>Role</th></tr></thead><tbody>{t.cols.map((c) => { const k = `${t.id}::${c.key}`; return <tr key={c.key}><td>{c.origLabel || c.label}</td>
+      <td><input value={lab[k] ?? ''} placeholder={c.origLabel} onChange={(e) => { const o = { ...lab }; if (e.target.value.trim()) o[k] = e.target.value; else delete o[k]; setConfig({ columnLabels: o }); }} /></td>
+      <td><select value={config.roleOverrides?.[k] || ''} onChange={(e) => { const o = { ...(config.roleOverrides || {}) }; if (e.target.value) o[k] = e.target.value; else delete o[k]; setConfig({ roleOverrides: o }); }}><option value="">auto ({c.detectedRole})</option>{['dimension', 'measure', 'id', 'date', 'day', 'ignore'].filter((r) => r !== c.detectedRole).map((r) => <option key={r}>{r}</option>)}</select></td></tr>; })}</tbody></table></div></details>)}
+  </>;
+}
+function Data({ ds, config }) {
+  const { setUploadOpen, useDefaultWorkbook, setView } = useDashboardStore();
+  return <>
+    <div className="panel-head"><h2>Data & template</h2></div>
+    <div className="info-grid"><div><small>Active workbook</small><b>{ds.fileName}</b></div><div><small>Tables</small><b>{ds.tables.filter((t) => t.kind === 'source').map((t) => `${t.name} (${t.rowCount.toLocaleString()})`).join(', ')}</b></div><div><small>Relationships</small><b>{config.relationships.filter((r) => r.enabled).length} enabled</b></div></div>
+    <p className="hint">Your layout, theme, formulas and filters are kept when you upload a newer workbook with the same sheets and columns. Anything that no longer exists is dropped and reported.</p>
+    <div className="inline-ms" style={{ gap: 8, marginTop: 8 }}><button className="btn-primary sm-btn" onClick={() => setUploadOpen(true)}>Upload a workbook</button><button className="btn-secondary sm-btn" onClick={() => downloadTemplate(ds, 'data-template.xlsx')}>Download blank data template</button><button className="btn-secondary sm-btn" onClick={() => setView('model')}>Open data model</button><button className="btn-secondary sm-btn" onClick={useDefaultWorkbook}>Use bundled workbook</button></div>
+    <p className="hint">The blank template contains the sheet and column names of the current workbook, ready to fill.</p>
+    <button className="btn-secondary sm" onClick={() => downloadCSV([['Item', 'Value'], ['Main table', config.primaryTable], ...Object.entries(config.measures).map(([k, m]) => [`Measure ${k}`, `${m.table}.${m.col}`]), ...config.metrics.map((m) => [`Metric ${m.id}`, m.formula]), ...config.relationships.map((r) => [`Relationship ${r.id}`, `${r.many.table}.${r.many.col} -> ${r.one.table}.${r.one.col} (${r.enabled ? 'on' : 'off'})`])], 'dashboard-configuration.csv')}>Download configuration summary (CSV)</button>
+  </>;
+}
+const TABS = [['general', 'General', General], ['appearance', 'Appearance', Appearance], ['numbers', 'Numbers', Numbers], ['measures', 'Measures & metrics', Measures], ['filters', 'Filters', Filters], ['rules', 'Conditional formatting', Rules], ['columns', 'Columns', Columns], ['data', 'Data & template', Data]];
+export default function SettingsView() {
+  const { dataset: ds, config, setConfig } = useDashboardStore(); const [tab, setTab] = useState('general');
+  const pt = tableById(ds, config.primaryTable); const Active = TABS.find((t) => t[0] === tab)[2];
+  return (
+    <div className="view-stack"><div className="page-tabs">{TABS.map(([id, name]) => <button key={id} className={`ptab ${id === tab ? 'on' : ''}`} onClick={() => setTab(id)}>{name}</button>)}</div>
+      <div className="panel" style={{ borderTopLeftRadius: 0 }}><Active ds={ds} config={config} setConfig={setConfig} pt={pt} /></div></div>
+  );
+}

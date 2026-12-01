@@ -1,0 +1,14 @@
+import fs from 'fs';
+import { parseWorkbook } from '../src/engine/parse.js';
+import { buildModel } from '../src/engine/model.js';
+import { buildDefaultConfig, computeMetrics } from '../src/engine/calc.js';
+import { computeSelection } from '../src/engine/query.js';
+const b = fs.readFileSync('public/STH_Working.xlsb');
+console.time('parse+model'); const ds = buildModel(parseWorkbook(new Uint8Array(b), 'STH_Working.xlsb', b.length)); console.timeEnd('parse+model');
+console.log(ds.warnings);
+for (const t of ds.tables) console.log(`T ${t.id} [${t.kind}/${t.modelRole}] rows=${t.rowCount} dup=${t.quality.duplicates} tot=${t.totalRows?.length} pk=${t.quality.primaryKey}\n   ${t.cols.map((c) => `${c.label}:${c.role}`).join(', ')}`);
+console.log(ds.relationships.map((r) => `${r.many.table}.${r.many.col}->${r.one.table}.${r.one.col} ${r.status} ${r.matchedPct.toFixed(0)}%`));
+const cfg = buildDefaultConfig(ds);
+console.log(JSON.stringify(cfg.measures), cfg.params, cfg.filters.map((f) => f.col), JSON.stringify(cfg.matrices));
+const m = computeMetrics(ds, cfg, computeSelection(ds, cfg.relationships, {}));
+console.log(Object.fromEntries(Object.entries(m).filter(([k]) => k !== '__primary').map(([k, v]) => [k, v.error || +v.value.toFixed(3)])));
