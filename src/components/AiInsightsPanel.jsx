@@ -1,33 +1,36 @@
 import React, { useState, useEffect } from 'react';
-import { Sparkles, X, Send, History, AlertCircle } from 'lucide-react';
+import { BarChart3, X, Send, History, AlertCircle, ChevronDown, Plus } from 'lucide-react';
 import { useDashboardStore, useSelection, useMetrics } from '../store/dashboardStore';
+import { fmtNum, fmtPct } from '../engine/util';
 
-const PRESET_QUESTIONS = [
-  'Summarize current sales performance vs target.',
-  'Why is achievement below target and where are the biggest gaps?',
-  'Compare current MTD sales against last year (LY) growth.',
+const TOPIC_CHIPS = [
+  { id: 'summary', label: 'Executive Summary', prompt: 'Give a tight executive summary of overall performance vs target and growth. Max 3 bullets under Where to focus today.' },
+  { id: 'gaps', label: 'Target & Gaps', prompt: 'Focus ONLY on target achievement and the remaining unit gap. Give at most 3 specific actions to close it.' },
+  { id: 'growth', label: 'Growth vs LY', prompt: 'Focus ONLY on YoY growth vs last year and 3-month run rate. Give at most 3 specific actions.' },
+  { id: 'risks', label: 'Anomalies & Risks', prompt: 'Focus ONLY on the top 3 measurable risks or anomalies in the current numbers. Max 3 bullets.' },
+  { id: 'actions', label: 'Action Plan', prompt: 'Provide ONLY a prioritised 3-bullet action plan for the sales team today. No extra commentary.' },
 ];
 
-export default function AiInsightsPanel({ open, onClose }) {
+export function AiInsightsContent({ fullPage = false }) {
   const { config, dataset, filters } = useDashboardStore();
   const sel = useSelection();
   const M = useMetrics(sel);
 
   const [question, setQuestion] = useState('');
+  const [advanced, setAdvanced] = useState(false);
+  const [activeTopic, setActiveTopic] = useState('summary');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [insight, setInsight] = useState(null);
   const [history, setHistory] = useState([]);
+  const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
-    if (!open) return;
     fetch('/api/ai/reports')
       .then((r) => (r.ok ? r.json() : []))
       .then((rows) => Array.isArray(rows) && setHistory(rows))
       .catch(() => {});
-  }, [open]);
-
-  if (!open) return null;
+  }, []);
 
   const buildAggregatedSummary = () => {
     const metrics = {};
@@ -43,16 +46,19 @@ export default function AiInsightsPanel({ open, onClose }) {
     };
   };
 
-  const askAi = async (q) => {
+  const askBrief = async (q, topicId) => {
     const prompt = (q ?? question).trim();
+    if (topicId) setActiveTopic(topicId);
     setLoading(true);
     setError('');
+    setHistoryOpen(false);
     try {
       const res = await fetch('/api/ai/insights', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           question: prompt || undefined,
+          advanced,
           summary: buildAggregatedSummary(),
         }),
       });
@@ -60,114 +66,209 @@ export default function AiInsightsPanel({ open, onClose }) {
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       setInsight(data);
       setQuestion('');
-      setHistory((prev) => [{ id: data.id, model: data.model, result: data, created_at: Date.now() }, ...prev.slice(0, 9)]);
+      setHistory((prev) => [{ id: data.id, result: data, created_at: Date.now() }, ...prev.slice(0, 19)]);
     } catch (e) {
-      setError(e.message || 'AI Insights unavailable.');
+      setError(e.message || 'Performance Brief unavailable.');
     } finally {
       setLoading(false);
     }
   };
 
+  const actual = M.actual?.value;
+  const target = M.target?.value;
+  const gap = actual != null && target != null ? actual - target : null;
+  const ach = M.ach?.value;
+  const growth = M.growth?.value;
+  const l3m = M.l3m?.value;
+
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-card" style={{ maxWidth: 640 }} onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header">
-          <div className="modal-title">
-            <Sparkles size={20} color="var(--primary)" />
-            <div>
-              <h3>AI Sales Insights</h3>
-              <p>Powered by Neon AI Gateway · Uses only current filtered aggregates</p>
-            </div>
-          </div>
-          <button className="icon-btn-ghost" onClick={onClose} aria-label="Close AI Insights"><X size={18} /></button>
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      {/* Compact Top Bar: Mode + Previous Dropdown + New */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+          <button
+            className="btn-secondary sm"
+            style={!advanced ? { borderColor: 'var(--primary)', background: 'var(--primary-subtle)', color: 'var(--primary)' } : {}}
+            onClick={() => setAdvanced(false)}
+          >
+            Quick Brief
+          </button>
+          <button
+            className="btn-secondary sm"
+            style={advanced ? { borderColor: 'var(--primary)', background: 'var(--primary-subtle)', color: 'var(--primary)' } : {}}
+            onClick={() => setAdvanced(true)}
+          >
+            Detailed Analysis
+          </button>
         </div>
 
-        <div className="modal-body">
-          <div style={{ display: 'flex', gap: 8 }}>
-            <input
-              type="text"
-              className="ms-search"
-              style={{ margin: 0, flex: 1 }}
-              placeholder="Ask a question about current sales, targets, or growth..."
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              onKeyDown={(e) => e.key === 'Enter' && !loading && askAi()}
-            />
-            <button className="btn-primary" disabled={loading} onClick={() => askAi()}>
-              <Send size={14} /> {loading ? 'Analyzing...' : 'Ask'}
+        <div style={{ display: 'flex', gap: 6, alignItems: 'center', position: 'relative' }}>
+          <div className="ms">
+            <button
+              className="btn-secondary sm"
+              style={{ borderRadius: 999, padding: '0 10px' }}
+              onClick={() => setHistoryOpen((v) => !v)}
+            >
+              <History size={13} />
+              <span>Previous ({history.length})</span>
+              <ChevronDown size={13} />
             </button>
+            {historyOpen && (
+              <div className="ms-pop right wide" style={{ maxHeight: 280, overflowY: 'auto' }}>
+                {history.length === 0 ? (
+                  <div className="ms-empty">No previous briefs yet</div>
+                ) : (
+                  history.map((h) => (
+                    <button
+                      key={h.id}
+                      className="search-hit"
+                      onClick={() => { setInsight(h.result); setHistoryOpen(false); }}
+                    >
+                      <b>{h.result?.headline || 'Performance Brief'}</b>
+                      <small>{new Date(h.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</small>
+                    </button>
+                  ))
+                )}
+              </div>
+            )}
           </div>
-
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {PRESET_QUESTIONS.map((q) => (
-              <button key={q} className="btn-secondary sm" disabled={loading} onClick={() => askAi(q)}>
-                {q}
-              </button>
-            ))}
-          </div>
-
-          {error && (
-            <div className="notes" style={{ borderColor: '#f2c6c6', background: '#faeaea', color: '#9b2828' }}>
-              <AlertCircle size={15} /> <span>{error}</span>
-            </div>
-          )}
-
           {insight && (
-            <div className="panel" style={{ background: 'var(--bg-subtle)' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <strong style={{ fontSize: 14 }}>{insight.headline}</strong>
-                <span className="hint">{insight.model}</span>
-              </div>
-              <p style={{ fontSize: 13, margin: '0 0 10px' }}>{insight.summary}</p>
-              {insight.highlights?.length > 0 && (
-                <div style={{ marginBottom: 8 }}>
-                  <b style={{ fontSize: 12 }}>Highlights</b>
-                  <ul style={{ margin: '4px 0', paddingLeft: 18, fontSize: 12 }}>
-                    {insight.highlights.map((h, i) => <li key={i}>{h}</li>)}
-                  </ul>
-                </div>
-              )}
-              {insight.risks?.length > 0 && (
-                <div style={{ marginBottom: 8 }}>
-                  <b style={{ fontSize: 12, color: '#9b2828' }}>Risks & Gaps</b>
-                  <ul style={{ margin: '4px 0', paddingLeft: 18, fontSize: 12 }}>
-                    {insight.risks.map((r, i) => <li key={i}>{r}</li>)}
-                  </ul>
-                </div>
-              )}
-              {insight.recommendations?.length > 0 && (
-                <div>
-                  <b style={{ fontSize: 12, color: 'var(--primary)' }}>Recommendations</b>
-                  <ul style={{ margin: '4px 0', paddingLeft: 18, fontSize: 12 }}>
-                    {insight.recommendations.map((rec, i) => <li key={i}>{rec}</li>)}
-                  </ul>
-                </div>
-              )}
-            </div>
-          )}
-
-          {history.length > 0 && (
-            <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-                <History size={14} /> Recent AI Reports
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 4, maxHeight: 140, overflowY: 'auto' }}>
-                {history.map((h) => (
-                  <button
-                    key={h.id}
-                    className="view-row"
-                    style={{ border: '1px solid var(--border)', background: 'var(--bg-surface)', cursor: 'pointer', textAlign: 'left' }}
-                    onClick={() => setInsight(h.result)}
-                  >
-                    <span>{h.result?.headline || 'AI Report'}</span>
-                    <small className="hint">{h.model}</small>
-                  </button>
-                ))}
-              </div>
-            </div>
+            <button className="btn-secondary sm" onClick={() => { setInsight(null); setError(''); }}>
+              <Plus size={13} /> New
+            </button>
           )}
         </div>
       </div>
+
+      {/* Top Scannable KPI Strip */}
+      <div style={{ display: 'grid', gridTemplateColumns: fullPage ? 'repeat(5, minmax(0, 1fr))' : 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+        <div className="panel" style={{ padding: '8px 10px' }}>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>CY MTD</div>
+          <strong style={{ fontSize: 16, color: 'var(--primary)' }}>{actual != null ? fmtNum(actual) : 'N/A'}</strong>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>{ach != null ? `${fmtPct(ach)} ach` : '—'}</div>
+        </div>
+        <div className="panel" style={{ padding: '8px 10px' }}>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>Target</div>
+          <strong style={{ fontSize: 16 }}>{target != null ? fmtNum(target) : 'N/A'}</strong>
+          <div style={{ fontSize: 11, color: gap != null && gap < 0 ? '#9b2828' : 'var(--primary)' }}>
+            {gap != null ? `Gap: ${fmtNum(gap)}` : '—'}
+          </div>
+        </div>
+        <div className="panel" style={{ padding: '8px 10px' }}>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>YoY Growth</div>
+          <strong style={{ fontSize: 16, color: growth != null && growth < 0 ? '#9b2828' : 'var(--primary)' }}>
+            {growth != null ? fmtPct(growth) : 'N/A'}
+          </strong>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>vs LY MTD</div>
+        </div>
+        <div className="panel" style={{ padding: '8px 10px' }}>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>L3M Avg</div>
+          <strong style={{ fontSize: 16 }}>{l3m != null ? fmtNum(l3m) : 'N/A'}</strong>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)' }}>3-mo run rate</div>
+        </div>
+      </div>
+
+      {/* Scoped Topic Chips */}
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+        {TOPIC_CHIPS.map((t) => {
+          const isActive = activeTopic === t.id && insight;
+          return (
+            <button
+              key={t.id}
+              className="btn-secondary sm"
+              style={isActive ? { borderColor: 'var(--primary)', background: 'var(--primary-subtle)', color: 'var(--primary)' } : {}}
+              disabled={loading}
+              onClick={() => askBrief(t.prompt, t.id)}
+            >
+              {t.label}
+            </button>
+          );
+        })}
+      </div>
+
+      {error && (
+        <div className="notes" style={{ borderColor: '#f2c6c6', background: '#faeaea', color: '#9b2828', margin: 0 }}>
+          <AlertCircle size={15} /> <span>{error}</span>
+        </div>
+      )}
+
+      {/* Primary Visual Anchor: Generated Brief */}
+      {insight ? (
+        <div className="panel" style={{ background: 'var(--bg-subtle)', padding: fullPage ? 18 : 14 }}>
+          {insight.content ? (
+            <div style={{ fontSize: 13, lineHeight: 1.55, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {insight.content.split('\n').map((line, i) => {
+                const t = line.trim();
+                if (!t) return null;
+                const renderBold = (txt) => txt.split(/(\*\*[^*]+\*\*)/g).map((part, idx) =>
+                  part.startsWith('**') && part.endsWith('**') ? <strong key={idx}>{part.slice(2, -2)}</strong> : part
+                );
+                if (t.startsWith('- ') || t.startsWith('• ')) {
+                  return <div key={i} style={{ paddingLeft: 12 }}>• {renderBold(t.slice(2))}</div>;
+                }
+                return <p key={i} style={{ margin: 0 }}>{renderBold(t)}</p>;
+              })}
+            </div>
+          ) : (
+            <>
+              <strong style={{ fontSize: fullPage ? 16 : 14 }}>{insight.headline}</strong>
+              <p style={{ fontSize: 13, margin: '6px 0 0', lineHeight: 1.5 }}>{insight.summary}</p>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="panel" style={{ textAlign: 'center', padding: 20, color: 'var(--text-secondary)', fontSize: 13 }}>
+          Select a topic above to generate a focused Performance Brief for the current view.
+        </div>
+      )}
+
+      {/* Tucked Follow-up Input Below Summary */}
+      <div style={{ display: 'flex', gap: 8 }}>
+        <input
+          type="text"
+          className="ms-search"
+          style={{ margin: 0, flex: 1, height: 32, fontSize: 12 }}
+          placeholder="Ask a follow-up..."
+          value={question}
+          onChange={(e) => setQuestion(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && !loading && askBrief()}
+        />
+        <button className="btn-primary sm-btn" disabled={loading} onClick={() => askBrief()}>
+          <Send size={13} /> {loading ? 'Loading...' : 'Ask'}
+        </button>
+      </div>
     </div>
+  );
+}
+
+export default function AiInsightsPanel({ open, onOpen, onClose }) {
+  const { config, dataset } = useDashboardStore();
+  const contextLabel = `${config?.title || 'Dabur South MT'} · ${dataset?.fileName || 'Active View'}`;
+
+  if (!open) {
+    return (
+      <button className="ai-bubble" onClick={onOpen} title="Open Performance Brief">
+        <BarChart3 size={18} />
+        <span>Performance Brief</span>
+      </button>
+    );
+  }
+
+  return (
+    <aside className="ai-drawer" aria-label="Performance Brief">
+      <div className="ws-head">
+        <div className="modal-title" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+          <BarChart3 size={18} color="var(--primary)" />
+          <div>
+            <h3 style={{ margin: 0, fontSize: 15 }}>Performance Brief</h3>
+            <p style={{ margin: 0, fontSize: 11, color: 'var(--text-secondary)' }}>{contextLabel}</p>
+          </div>
+        </div>
+        <button className="icon-btn-ghost" onClick={onClose} aria-label="Close Performance Brief"><X size={18} /></button>
+      </div>
+      <div className="ws-body">
+        <AiInsightsContent />
+      </div>
+    </aside>
   );
 }

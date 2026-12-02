@@ -186,7 +186,7 @@ export async function handleApi(req, res) {
       return json(res, 200, { id }), true;
     }
 
-    /* AI Gateway & Reports */
+    /* AI Insights & Reports */
     if (p === '/api/ai/insights' && m === 'POST') {
       const b = await readJson(req);
       if (!b.question && !b.summary) return json(res, 400, { error: 'Provide a question or aggregated summary.' }), true;

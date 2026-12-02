@@ -9,6 +9,7 @@ import ModelView from './views/ModelView';
 import QualityView from './views/QualityView';
 import SettingsView from './views/SettingsView';
 import ViewsView from './views/ViewsView';
+import AiInsightsView from './views/AiInsightsView';
 import PublicApp, { Login } from './PublicApp';
 import { useAppearance } from './components/common/ThemeToggle';
 import { useDashboardStore } from './store/dashboardStore';
@@ -20,7 +21,7 @@ class Boundary extends React.Component {
   componentDidUpdate(p) { if (p.resetKey !== this.props.resetKey && this.state.err) this.setState({ err: null }); }
   render() { return this.state.err ? <div className="panel err-panel"><h2>This view hit an error</h2><p>{String(this.state.err.message || this.state.err)}</p><p className="hint">Check the measure mappings and column roles in Settings, or use Reset in the top bar.</p></div> : this.props.children; }
 }
-const VIEWS = { dashboard: DashboardView, explorer: ExplorerView, model: ModelView, quality: QualityView, settings: SettingsView, views: ViewsView };
+const VIEWS = { dashboard: DashboardView, ai: AiInsightsView, explorer: ExplorerView, model: ModelView, quality: QualityView, settings: SettingsView, views: ViewsView };
 
 /** #/v/<slug> = public view, #/preview/<id> = admin preview of any saved view, anything else = admin app. */
 export const parseRoute = (hash) => { const m = /^#\/(v|preview)\/([^/?#]+)/.exec(hash || ''); return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : { kind: 'admin' }; };
@@ -36,13 +37,13 @@ function AdminApp() {
   if (!dataset) return <div className="center-screen"><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div>;
   const View = VIEWS[view] || DashboardView;
   return (
-    <div className={`app-shell ${collapsed ? 'collapsed' : ''} ${theme?.density === 'compact' ? 'compact-density' : ''} ${theme?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
-      <Header onOpenAi={() => setAiOpen(true)} /><Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
+    <div className={`app-shell ${collapsed ? 'collapsed' : ''} ${aiOpen ? 'ai-open' : ''} ${theme?.density === 'compact' ? 'compact-density' : ''} ${theme?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
+      <Header onOpenAi={() => setAiOpen((v) => !v)} /><Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
       <main className="dashboard"><Boundary resetKey={`${view}-${rev}`}><View /></Boundary></main>
       {loading && <div className="overlay"><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div>}
       {toast && <div className="toast">{toast}</div>}
       <UploadModal />
-      <AiInsightsPanel open={aiOpen} onClose={() => setAiOpen(false)} />
+      <AiInsightsPanel open={aiOpen} onOpen={() => setAiOpen(true)} onClose={() => setAiOpen(false)} />
     </div>
   );
 }

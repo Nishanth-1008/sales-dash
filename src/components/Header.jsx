@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
-import { RefreshCw, UploadCloud, Search, Share2, Download, RotateCcw, Sparkles } from 'lucide-react';
+import { RefreshCw, UploadCloud, Search, Share2, Download, RotateCcw, BarChart3 } from 'lucide-react';
 import { ThemeToggle } from './common/ThemeToggle';
 import { useDashboardStore, useSelection, useMetrics } from '../store/dashboardStore';
 import { tableToAoA, downloadXLSX, downloadCSV } from '../engine/exporters';
@@ -41,7 +41,7 @@ export default function Header({ onOpenAi }) {
       <div className="topbar-center"><h1 title={config.title}>{config.title}</h1>
         <div className="meta-bar"><span className="user-tag" title={`${dataset.sheets.length} sheets · ${dataset.tables.length} tables`}>{dataset.fileName}</span><span className="sync-tag">Loaded {new Date(dataset.loadedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></div></div>
       <SearchBox />
-      <div className="top-actions"><button className="action-btn" onClick={onOpenAi} title="AI Sales Insights"><Sparkles size={18} /><span>AI Insights</span></button><button className="action-btn" onClick={() => setView('views')} title="Save and publish what viewers see"><Share2 size={18} /><span>Views</span></button><ExportMenu /><ThemeToggle />
+      <div className="top-actions"><button className="action-btn" onClick={onOpenAi} title="Performance Brief"><BarChart3 size={18} /><span>Brief</span></button><button className="action-btn" onClick={() => setView('views')} title="Save and publish what viewers see"><Share2 size={18} /><span>Views</span></button><ExportMenu /><ThemeToggle />
         <button className="action-btn" onClick={resetDashboard} title="Reset filters and settings to auto-detected defaults"><RotateCcw size={18} /></button>
         <button className="action-btn upload-action-btn" onClick={() => setUploadOpen(true)}><UploadCloud size={18} /><span>Upload</span></button>
         <button className={`action-btn ${loading ? 'spin' : ''}`} onClick={refresh} title="Re-read the stored workbook"><RefreshCw size={18} /></button></div>
