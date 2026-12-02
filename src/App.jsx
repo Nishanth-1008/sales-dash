@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import Header from './components/Header';
 import Sidebar from './components/Sidebar';
 import UploadModal from './components/UploadModal';
+import AiInsightsPanel from './components/AiInsightsPanel';
 import DashboardView from './views/DashboardView';
 import ExplorerView from './views/ExplorerView';
 import ModelView from './views/ModelView';
@@ -27,6 +28,7 @@ export const parseRoute = (hash) => { const m = /^#\/(v|preview)\/([^/?#]+)/.exe
 function AdminApp() {
   const { init, loading, loadingMsg, error, dataset, view, toast, setUploadOpen, rev } = useDashboardStore();
   const [collapsed, setCollapsed] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   useEffect(() => { init(); }, [init]);
   useAppearance();
   const theme = useDashboardStore((s) => s.config?.theme);
@@ -35,11 +37,12 @@ function AdminApp() {
   const View = VIEWS[view] || DashboardView;
   return (
     <div className={`app-shell ${collapsed ? 'collapsed' : ''} ${theme?.density === 'compact' ? 'compact-density' : ''} ${theme?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
-      <Header /><Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
+      <Header onOpenAi={() => setAiOpen(true)} /><Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
       <main className="dashboard"><Boundary resetKey={`${view}-${rev}`}><View /></Boundary></main>
       {loading && <div className="overlay"><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div>}
       {toast && <div className="toast">{toast}</div>}
       <UploadModal />
+      <AiInsightsPanel open={aiOpen} onClose={() => setAiOpen(false)} />
     </div>
   );
 }

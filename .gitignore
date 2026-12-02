@@ -36,3 +36,4 @@ EOF
 
 # Views database (contains published workbooks)
 data/
+.neon
