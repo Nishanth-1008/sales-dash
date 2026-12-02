@@ -62,7 +62,9 @@ export function AiInsightsContent({ fullPage = false }) {
           summary: buildAggregatedSummary(),
         }),
       });
-      const data = await res.json();
+      const text = await res.text();
+      let data = {};
+      try { data = text ? JSON.parse(text) : {}; } catch { /* non-JSON response */ }
       if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
       setInsight(data);
       setQuestion('');
