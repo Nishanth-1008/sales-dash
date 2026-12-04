@@ -4,11 +4,12 @@ import { VitePWA } from 'vite-plugin-pwa';
 
 /** Mounts the /api/* views API on the dev and preview servers, so one command runs everything. */
 const viewsApi = () => {
-  const mount = (server: any) =>
+  const mount = (server: any) => {
     server.middlewares.use(async (req: any, res: any, next: any) => {
       const { handleApi } = await import('./server/api.mjs');
       if (!(await handleApi(req, res))) next();
     });
+  };
   return { name: 'views-api', configureServer: mount, configurePreviewServer: mount };
 };
 export default defineConfig({

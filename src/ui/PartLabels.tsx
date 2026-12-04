@@ -10,9 +10,13 @@ const PART_INFO = [
   { name: 'Views', role: 'Saved state', desc: 'Pinned layouts with embedded specs and shareable public links.' },
 ] as const;
 
-export function PartLabels() {
+interface PartLabelsProps {
+  className?: string;
+}
+
+export function PartLabels({ className }: PartLabelsProps = {}) {
   return (
-    <div className="part-labels" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginTop: 24 }}>
+    <div className={`part-labels ${className ?? ''}`} style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16, marginTop: 24 }}>
       {PART_INFO.map((part, i) => (
         <div key={part.name} className="part-card" style={{
           padding: '16px 18px',

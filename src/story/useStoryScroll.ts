@@ -10,17 +10,23 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { POSES } from './progress';
 
-gsap.registerPlugin(ScrollTrigger);
+// Guard against environments without matchMedia (e.g. jsdom) so module import
+// in tests does not throw. ScrollTrigger is only used in the browser.
+if (typeof window !== 'undefined' && typeof window.matchMedia === 'function') {
+  gsap.registerPlugin(ScrollTrigger);
+}
 
 /** Hook: bind a scroll container to story progress.
  * Returns the current pose name and a ref to attach to the story section.
  */
 export function useStoryScroll(): {
   pose: string;
+  zone: number;
   sectionRef: React.RefObject<HTMLDivElement | null>;
   progress: number;
 } {
   const [pose, setPose] = useState<string>('intake');
+  const [zone, setZone] = useState(0);
   const [progress, setProgress] = useState(0);
   const sectionRef = useRef<HTMLDivElement>(null);
 
@@ -31,8 +37,9 @@ export function useStoryScroll(): {
     const kill = gsap.context(() => {
       const update = (p: number) => {
         setProgress(p);
-        const { zone } = poseZone(p);
-        setPose(POSES[zone].name);
+        const { zone: z } = poseZone(p);
+        setZone(z);
+        setPose(POSES[z].name);
       };
 
       if (typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
@@ -67,7 +74,7 @@ export function useStoryScroll(): {
     return () => kill.revert();
   }, []);
 
-  return { pose, sectionRef, progress };
+  return { pose, zone, sectionRef, progress };
 }
 
 function poseZone(p: number): { zone: number } {

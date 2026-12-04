@@ -26,8 +26,12 @@ class Boundary extends React.Component {
 }
 const VIEWS = { landing: LandingPage, dashboard: DashboardView, ai: AiInsightsView, explorer: ExplorerView, model: ModelView, quality: QualityView, settings: SettingsView, views: ViewsView };
 
-/** #/v/<slug> = public view, #/preview/<id> = admin preview of any saved view, anything else = admin app. */
-export const parseRoute = (hash) => { const m = /^#\/(v|preview)\/([^/?#]+)/.exec(hash || ''); return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : { kind: 'admin' }; };
+/** #/landing = landing page, #/v/<slug> = public view, #/preview/<id> = admin preview of any saved view, anything else = admin app. */
+export const parseRoute = (hash) => {
+  if (/^#\/?landing(?:[/?#]|$)/.test(hash || '')) return { kind: 'landing' };
+  const m = /^#\/(v|preview)\/([^/?#]+)/.exec(hash || '');
+  return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : { kind: 'admin' };
+};
 
 function AdminApp() {
   const { init, loading, loadingMsg, error, dataset, setUploadOpen, rev } = useDatasetStore(); const view = useDashboardStore((s) => s.view); const toast = useSessionStore((s) => s.toast);
@@ -55,6 +59,7 @@ export default function App() {
   const [route, setRoute] = useState(() => parseRoute(location.hash)); const [session, setSession] = useState(null);
   useEffect(() => { const h = () => setRoute(parseRoute(location.hash)); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h); }, []);
   useEffect(() => { api.session().then(setSession).catch(() => setSession({ admin: true, authRequired: false, offline: true })); }, [route.kind]);
+  if (route.kind === 'landing') return <Suspense fallback={<div className="center-screen"><div className="loading-bar-wrap"><div className="spinner" /> Loading…</div></div>}><LandingPage /></Suspense>;
   if (route.kind === 'v') return <PublicApp slug={route.id} />;
   if (!session) return <div className="center-screen"><div className="loading-bar-wrap"><div className="spinner" /> Loading…</div></div>;
   if (!session.admin) return <Login onDone={() => api.session().then(setSession)} />;
