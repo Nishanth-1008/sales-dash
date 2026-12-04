@@ -4,7 +4,7 @@ import { getDb } from './db.mjs';
 import { uploadObject, downloadObject, WORKBOOKS_BUCKET, isStorageConfigured } from './storage.mjs';
 import { generateSalesInsights, isAiConfigured } from './ai.mjs';
 import { encodeSnapshot, decodeSnapshot, projectSnapshotForView } from './snapshot.mjs';
-import { parseWorkbook } from '../src/engine/parse.js';
+import { parseWorkbook } from '../src/engine/parse.ts';
 import { lockSchemaContract, validateAgainstContract } from '../src/engine/contract.ts';
 
 const PASSWORD = process.env.ADMIN_PASSWORD || '';

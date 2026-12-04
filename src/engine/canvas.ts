@@ -136,3 +136,56 @@ export function defaultCanvasV2(): CanvasV2 {
 
 /** Pixel height occupied by h grid rows (pitch × h − trailing margin). v1: 40h−10; v2: 20h−10. */
 export function canvasPxHeight(h: number, cv: { rowHeight: number; margin: number }) { return h * (cv.rowHeight + cv.margin) - cv.margin; }
+
+/* ───── breakpoint derivation (spec 4.7) ───── */
+
+/** Derive a tablet (24-col) layout from a v2 canvas: x=floor(x/2), w=max(2,ceil(w/2)), clamp into 24 cols, then vertical compaction. */
+export function deriveTablet(canvas: CanvasV2): CanvasV2 {
+  const cols = BREAKPOINTS.tablet;
+  const pages = canvas.pages.map((pg) => ({
+    ...pg,
+    widgets: pg.widgets.map((w) => {
+      let x = Math.floor(w.pos.x / 2);
+      let wdt = Math.max(2, Math.ceil(w.pos.w / 2));
+      x = Math.min(x, cols - wdt);
+      return { ...w, pos: { ...w.pos, x, w: wdt } };
+    }),
+  }));
+  return { ...canvas, cols, pages };
+}
+
+/** Derive a phone (8-col) layout from a v2 canvas: sort by (y,x), w=4 if desktop w<=12 else 8, h=desktop h for kpi/text else max(h,28). */
+export function derivePhone(canvas: CanvasV2): CanvasV2 {
+  const cols = BREAKPOINTS.phone;
+  const pages = canvas.pages.map((pg) => {
+    const ordered = [...pg.widgets].sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
+    let row = 0, x = 0;
+    const widgets = ordered.map((w) => {
+      const wdt = w.pos.w <= 12 ? 4 : 8;
+      const h = (w.type === 'kpi' || w.type === 'text') ? w.pos.h : Math.max(w.pos.h, 28);
+      const pos = { x: 0, y: row, w: wdt, h };
+      x += wdt;
+      if (x >= cols) { x = 0; row += h; }
+      return { ...w, pos };
+    });
+    return { ...pg, widgets };
+  });
+  return { ...canvas, cols, pages };
+}
+
+/** Apply explicit breakpoint overrides stored in page.breakpoints[bp][widgetId]; missing entries fall back to derived positions. */
+export function applyBreakpointOverrides(canvas: CanvasV2, bp: Breakpoint): CanvasV2 {
+  const derived = bp === 'tablet' ? deriveTablet(canvas) : derivePhone(canvas);
+  const targetCols = BREAKPOINTS[bp];
+  const pages = derived.pages.map((pg) => {
+    const overrides = pg.breakpoints?.[bp];
+    if (!overrides) return pg;
+    const widgets = pg.widgets.map((w) => {
+      const o = (overrides as any)[w.id];
+      if (!o) return w;
+      return { ...w, pos: { ...w.pos, ...o } };
+    });
+    return { ...pg, widgets };
+  });
+  return { ...derived, cols: targetCols, pages };
+}

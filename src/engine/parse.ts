@@ -1,5 +1,5 @@
 import * as XLSX from 'xlsx';
-import { keyOf, colLetter, monthIdx, hashString, isNum, slug } from './util';
+import { keyOf, colLetter, monthIdx, hashString, isNum, slug } from './util.ts';
 
 const ERR = /^#(DIV\/0!|N\/A|REF!|VALUE!|NAME\?|NUM!|NULL!)$/;
 const NUMLIKE = /^-?\d+(\.\d+)?$/;
