@@ -17,8 +17,8 @@ beforeAll(() => { globalThis.fetch = vi.fn(async () => ({ ok: true, arrayBuffer:
 
 import App from '../src/App';
 import PublicApp from '../src/PublicApp';
-import ViewsView from '../src/views/ViewsView';
-import ModelView from '../src/views/ModelView';
+import ViewsView from '../src/features/ViewsView';
+import ModelView from '../src/features/ModelView';
 import { useDashboardStore } from '../src/store/dashboardStore';
 import { minSize, clampWidget } from '../src/engine/canvas';
 import { buildKnowledgeGraph } from '../src/engine/graph';

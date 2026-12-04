@@ -90,6 +90,42 @@ export async function getDb() {
         created_at BIGINT NOT NULL,
         updated_at BIGINT NOT NULL
       );
+
+      CREATE TABLE IF NOT EXISTS dataset_series (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        signature TEXT NOT NULL,
+        schema_contract JSONB NOT NULL,
+        locked_at BIGINT,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_dataset_series_signature ON dataset_series(signature);
+
+      CREATE TABLE IF NOT EXISTS snapshots (
+        id TEXT PRIMARY KEY,
+        gzip_data BYTEA NOT NULL,
+        row_count INTEGER NOT NULL,
+        table_count INTEGER NOT NULL,
+        created_at BIGINT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS datasets (
+        id TEXT PRIMARY KEY,
+        series_id TEXT NOT NULL REFERENCES dataset_series(id),
+        file_name TEXT NOT NULL,
+        file_size INTEGER NOT NULL,
+        business_date TEXT NOT NULL,
+        uploaded_at BIGINT NOT NULL,
+        snapshot_id TEXT NOT NULL REFERENCES snapshots(id),
+        is_active INTEGER NOT NULL DEFAULT 0,
+        CHECK (is_active IN (0, 1))
+      );
+      CREATE INDEX IF NOT EXISTS idx_datasets_series ON datasets(series_id);
+      CREATE INDEX IF NOT EXISTS idx_datasets_business_date ON datasets(business_date);
+
+      ALTER TABLE views ADD COLUMN IF NOT EXISTS dataset_policy TEXT NOT NULL DEFAULT 'latest' CHECK (dataset_policy IN ('latest', 'pinned'));
+      CREATE INDEX IF NOT EXISTS idx_views_dataset_policy ON views(dataset_policy);
     `);
     initialized = true;
   }

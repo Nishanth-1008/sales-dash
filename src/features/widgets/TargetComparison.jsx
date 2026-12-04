@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import Chart from '../common/Chart';
-import Panel from '../common/Panel';
+import Chart from '../../ui/Chart';
+import Panel from '../../ui/Panel';
 import { useDashboardStore, useSelection, useMetrics } from '../../store/dashboardStore';
 import { fmtMetric } from './shared';
 import { fmtNum } from '../../engine/util';

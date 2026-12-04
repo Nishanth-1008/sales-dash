@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
-import Panel from '../common/Panel';
-import MultiSelect from '../common/MultiSelect';
+import Panel from '../../ui/Panel';
+import MultiSelect from '../../ui/MultiSelect';
 import { useDashboardStore, useSelection, useMetrics } from '../../store/dashboardStore';
 import { groupSum, rowIdx, tableById } from '../../engine/query';
 import { evalMetricSet } from '../../engine/calc';

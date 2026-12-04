@@ -1,12 +1,12 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import MultiSelect from '../common/MultiSelect';
+import MultiSelect from '../../ui/MultiSelect';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { WIDGET_TYPES, minSize } from '../../engine/canvas';
-import { TABLE_LEAN } from '../panels/TableWidget';
+import { TABLE_LEAN } from '../widgets/TableWidget';
 import { AGGS, tableById } from '../../engine/query';
-import { CHART_TYPES } from '../panels/ChartWidget';
-import { defaultMatrixCols } from '../panels/Matrix';
+import { CHART_TYPES } from '../widgets/ChartWidget';
+import { defaultMatrixCols } from '../widgets/Matrix';
 
 const F = ({ label, children, wide }) => <label className={`wf ${wide ? 'wide' : ''}`}><span>{label}</span>{children}</label>;
 const Sel = ({ label, value, onChange, options, empty }) => <F label={label}><select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>{empty !== undefined && <option value="">{empty}</option>}{options.map((o) => <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>)}</select></F>;
@@ -105,7 +105,7 @@ export default function WidgetSettings() {
         <Sel label="Border" value={st.border || ''} onChange={(v) => sset({ border: v })} options={[{ value: '', label: 'Theme default' }, { value: 'none', label: 'None' }, { value: 'accent', label: 'Accent' }]} /><Chk label="Drop shadow" value={st.shadow !== false} onChange={(v) => sset({ shadow: v })} />
         <button className="btn-secondary sm" onClick={() => updateWidget(w.id, { style: Object.fromEntries(Object.keys(st).map((k) => [k, undefined])) })}>Reset appearance</button>
         <h4 className="ws-sub wide">Size</h4>
-        <div className="ws-size"><F label={`Width (min ${mn.w}, max 24)`}><input type="number" min={mn.w} max="24" value={w.pos.w} onChange={(e) => updateWidget(w.id, { pos: { ...w.pos, w: Math.min(24, Math.max(mn.w, +e.target.value || mn.w)) } })} /></F><F label={`Height (min ${mn.h})`}><input type="number" min={mn.h} max="40" value={w.pos.h} onChange={(e) => updateWidget(w.id, { pos: { ...w.pos, h: Math.min(40, Math.max(mn.h, +e.target.value || mn.h)) } })} /></F></div>
+        <div className="ws-size"><F label={`Width (min ${mn.w}, max 48)`}><input type="number" min={mn.w} max="48" value={w.pos.w} onChange={(e) => updateWidget(w.id, { pos: { ...w.pos, w: Math.min(48, Math.max(mn.w, +e.target.value || mn.w)) } })} /></F><F label={`Height (min ${mn.h})`}><input type="number" min={mn.h} max="80" value={w.pos.h} onChange={(e) => updateWidget(w.id, { pos: { ...w.pos, h: Math.min(80, Math.max(mn.h, +e.target.value || mn.h)) } })} /></F></div>
       </div>
       <div className="ws-foot"><button className="btn-secondary sm" onClick={() => duplicateWidget(w.id)}>Duplicate</button><button className="btn-secondary sm danger" onClick={() => removeWidget(w.id)}>Delete</button></div>
     </aside>

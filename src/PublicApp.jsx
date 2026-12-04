@@ -1,9 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Lock, Eye } from 'lucide-react';
-import Canvas from './components/canvas/Canvas';
+import Canvas from './features/canvas/Canvas';
 import FilterBar from './components/explorer/FilterBar';
 import { ExportMenu } from './components/Header';
-import { ThemeToggle, useAppearance } from './components/common/ThemeToggle';
+import { ThemeToggle, useAppearance } from './ui/ThemeToggle';
 import { useDashboardStore } from './store/dashboardStore';
 import { api } from './engine/api';
 

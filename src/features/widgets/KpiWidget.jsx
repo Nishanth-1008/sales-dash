@@ -1,5 +1,5 @@
 import React from 'react';
-import Chart from '../common/Chart';
+import Chart from '../../ui/Chart';
 import { useDashboardStore, useSelection, useMetrics } from '../../store/dashboardStore';
 import { aggCol, rowIdx, tableById } from '../../engine/query';
 import { fmtMetric, fmtVal, ruleStyle } from './shared';
