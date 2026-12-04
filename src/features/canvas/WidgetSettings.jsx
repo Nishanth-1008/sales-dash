@@ -1,12 +1,12 @@
 import React from 'react';
 import { X } from 'lucide-react';
-import MultiSelect from '../common/MultiSelect';
+import MultiSelect from '../../ui/MultiSelect';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { WIDGET_TYPES, minSize } from '../../engine/canvas';
-import { TABLE_LEAN } from '../panels/TableWidget';
+import { TABLE_LEAN } from '../widgets/TableWidget';
 import { AGGS, tableById } from '../../engine/query';
-import { CHART_TYPES } from '../panels/ChartWidget';
-import { defaultMatrixCols } from '../panels/Matrix';
+import { CHART_TYPES } from '../widgets/ChartWidget';
+import { defaultMatrixCols } from '../widgets/Matrix';
 
 const F = ({ label, children, wide }) => <label className={`wf ${wide ? 'wide' : ''}`}><span>{label}</span>{children}</label>;
 const Sel = ({ label, value, onChange, options, empty }) => <F label={label}><select value={value ?? ''} onChange={(e) => onChange(e.target.value)}>{empty !== undefined && <option value="">{empty}</option>}{options.map((o) => <option key={o.value ?? o} value={o.value ?? o}>{o.label ?? o}</option>)}</select></F>;

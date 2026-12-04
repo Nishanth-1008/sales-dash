@@ -1,6 +1,6 @@
 import React from 'react';
-import { useDashboardStore } from '../../store/dashboardStore';
-import { isConnected } from '../../engine/graph';
+import { useDashboardStore } from '../store/dashboardStore';
+import { isConnected } from '../engine/graph';
 
 export default function Panel({ title, w, children, className = '', right, tableId, style }) {
   const config = useDashboardStore((s) => s.config);

@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
-import Chart from '../common/Chart';
-import Panel from '../common/Panel';
-import MultiSelect from '../common/MultiSelect';
+import Chart from '../../ui/Chart';
+import Panel from '../../ui/Panel';
+import MultiSelect from '../../ui/MultiSelect';
 import { useDashboardStore, useSelection } from '../../store/dashboardStore';
 import { rowIdx, sumCol, tableById } from '../../engine/query';
 import { monthIdx, fmtNum } from '../../engine/util';

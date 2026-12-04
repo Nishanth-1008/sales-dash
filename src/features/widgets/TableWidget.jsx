@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import Panel from '../common/Panel';
-import DataTable from '../explorer/DataTable';
+import Panel from '../../ui/Panel';
+import DataTable from '../../components/explorer/DataTable';
 import { useDashboardStore, useSelection } from '../../store/dashboardStore';
 import { tableById } from '../../engine/query';
 

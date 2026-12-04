@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
-import Chart from '../common/Chart';
-import Panel from '../common/Panel';
+import Chart from '../../ui/Chart';
+import Panel from '../../ui/Panel';
 import { useDashboardStore, useSelection } from '../../store/dashboardStore';
 import { groupSum, rowIdx, tableById } from '../../engine/query';
 import { measureCols } from './shared';

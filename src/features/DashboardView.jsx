@@ -1,7 +1,7 @@
 import React, { useMemo } from 'react';
 import { Info } from 'lucide-react';
 import FilterBar from '../components/explorer/FilterBar';
-import Canvas from '../components/canvas/Canvas';
+import Canvas from './canvas/Canvas';
 import { useDashboardStore } from '../store/dashboardStore';
 
 export default function DashboardView() {
