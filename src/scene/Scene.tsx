@@ -2,9 +2,8 @@
  * Fog, animated lights, and shadows. Lazy-loaded behind Suspense in LandingPage.
  */
 
-import React, { useEffect, useRef } from 'react';
-import { Canvas, useThree } from '@react-three/fiber';
-import * as THREE from 'three';
+import React from 'react';
+import { Canvas } from '@react-three/fiber';
 import { Stack } from './Stack';
 import { Fallback } from '../ui/Fallback';
 import { poseAt } from '../story/progress';
@@ -37,14 +36,6 @@ class SceneErrorBoundary extends React.Component<
 
 function Scene({ progress, zone, time }: SceneProps) {
   const { pose } = poseAt(progress);
-  const cameraRef = useRef<THREE.Camera>(null);
-
-  // Animate camera drift + fog color over time (disabled under reduced motion).
-  useEffect(() => {
-    if (typeof window === 'undefined' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const raf = requestAnimationFrame(() => {}); // noop keepalive
-    return () => cancelAnimationFrame(raf);
-  }, []);
 
   return (
     <SceneErrorBoundary fallback={<Fallback />}>
@@ -53,9 +44,6 @@ function Scene({ progress, zone, time }: SceneProps) {
           shadows
           camera={{ position: [0, 2.2, 6.5], fov: 45, near: 0.1, far: 100 }}
           gl={{ antialias: true, alpha: true, powerPreference: 'high-performance' }}
-          onCreated={({ camera }) => {
-            cameraRef.current = camera;
-          }}
         >
           <fog color="#0a0a0a" near={2} far={14} />
           <ambientLight intensity={0.35} />
