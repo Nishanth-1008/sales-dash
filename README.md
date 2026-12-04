@@ -14,7 +14,7 @@ React + Vite dashboard that rebuilds itself from a workbook (.xlsx, .xls, .xlsb,
 
 The admin app (dashboard, Customize, Settings, Data Model, Views) lives at `/`. Viewers never see it. They open a published view at `/#/v/<link-name>` and get the chosen pages, filters and charts, nothing else. Visitors who are not signed in see a start page that lists published views.
 
-**Views** (sidebar) saves a snapshot of the dashboard: layout, theme, formulas, the workbook, which pages and filters viewers get, and an optional starting filter selection. Filters you leave out stay hidden; a starting value on a hidden filter stays applied and viewers cannot change it. Views are rows in SQLite, in `data/dashboard.db` (override with `DB_PATH`). The workbook each view uses is stored in the same file, so a view keeps showing the data it was published with until you press "Update from dashboard". "Download .db" gives you the file.
+**Views** (sidebar) saves a snapshot of the dashboard: layout, theme, formulas, the workbook, which pages and filters viewers get, and an optional starting filter selection. Filters you leave out stay hidden; a starting value on a hidden filter stays applied and viewers cannot change it. Views are stored in Neon Postgres; the workbook each view uses is stored alongside it, so a view keeps showing the data it was published with until you press "Update from dashboard".
 
 Keep `data/` out of git: it holds your workbooks.
 
@@ -36,4 +36,4 @@ The sun/moon button cycles light, dark and follow-the-device. Viewers choose for
 
 ## Layout of the code
 
-`src/engine/` parsing, model, calculation, graph; `src/store/` Zustand store; `src/components/canvas` canvas and widget settings; `src/views/` admin pages; `src/PublicApp.jsx` viewer; `server/` SQLite API.
+`src/engine/` parsing, model, calculation, graph; `src/store/` Zustand store; `src/components/canvas` canvas and widget settings; `src/views/` admin pages; `src/PublicApp.jsx` viewer; `server/` Postgres (Neon) API.

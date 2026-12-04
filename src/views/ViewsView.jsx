@@ -60,8 +60,8 @@ export default function ViewsView() {
     <div className="view-stack">
       {dia.open && <Dialog open={dia.open} onClose={dia.close} kind={dia.kind} title={dia.title} message={dia.message} initialValue={dia.initialValue} />}
       <div className="panel"><div className="panel-head"><h2>Views</h2>
-        <div className="inline-ms"><button className="btn-primary sm-btn" onClick={() => setEdit({})}><Plus size={14} /> Save current dashboard as view</button><button className="btn-secondary sm-btn" onClick={() => api.downloadDb().catch((e) => notify(e.message))} title="Download the SQLite file with all views and their workbooks"><Database size={14} /> Download .db</button><button className={`btn-secondary sm-btn ${viewsBusy ? 'spin' : ''}`} onClick={loadViews}><RefreshCw size={14} /></button></div></div>
-        <p className="hint">Views are stored in a SQLite file on the server (<code>data/dashboard.db</code>), together with the workbook each one uses. Viewers get only the pages, filters and charts you choose here.</p></div>
+        <div className="inline-ms"><button className="btn-primary sm-btn" onClick={() => setEdit({})}><Plus size={14} /> Save current dashboard as view</button><button className="btn-secondary sm-btn" onClick={() => api.downloadDb().catch((e) => notify(e.message))} title="Server data lives in Neon Postgres; there is no single .db file to download"><Database size={14} /> Server data</button><button className={`btn-secondary sm-btn ${viewsBusy ? 'spin' : ''}`} onClick={loadViews}><RefreshCw size={14} /></button></div></div>
+        <p className="hint">Views and snapshots live in Neon Postgres; viewers get only the pages, filters and charts you choose here.</p></div>
       {edit && <Editor initial={edit.id ? fromView(edit) : null} onClose={() => setEdit(null)} />}
       <div className="views-grid">
         {sorted.map((v) => (

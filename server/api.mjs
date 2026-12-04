@@ -348,7 +348,7 @@ export async function handleApi(req, res) {
       return rows[0] ? json(res, 200, rows[0]) : json(res, 404, { error: 'Job not found.' }), true;
     }
     if (p === '/api/db/download' && m === 'GET') {
-      return json(res, 501, { error: 'SQLite .db download is not applicable when connected to Neon Postgres.' }), true;
+      return json(res, 200, { ok: true, message: 'No SQLite .db file — data lives in Neon Postgres; there is no single database file to download.' }), true;
     }
     return json(res, 404, { error: 'Unknown API route.' }), true;
   } catch (e) { return json(res, 500, { error: e.message }), true; }

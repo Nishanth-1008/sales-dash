@@ -32,5 +32,5 @@ export const api = {
   deleteView: (id: string) => call(`/views/${id}`, { method: 'DELETE' }),
   uploadWorkbook: (buffer: any, name: string) => call('/workbooks', { method: 'POST', raw: true, body: buffer, headers: { 'X-Filename': encodeURIComponent(name), 'Content-Type': 'application/octet-stream' } }),
   workbook: (id: string) => call(`/workbooks/${id}`, { binary: true }),
-  downloadDb: async () => { const res = await fetch('/api/db/download', { headers: token.get() ? { Authorization: `Bearer ${token.get()}` } : {} }); if (!res.ok) throw new Error('Could not download the database.'); const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'dashboard.db'; a.click(); },
+  downloadDb: async () => { const res = await fetch('/api/db/download', { headers: token.get() ? { Authorization: `Bearer ${token.get()}` } : {} }); if (!res.ok) throw new Error('Could not download the database.'); const ct = res.headers.get('content-type') || ''; if (ct.includes('application/json')) { const m = await res.json(); throw new Error(m?.message || 'Database download is not available.'); } const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'dashboard.db'; a.click(); },
 };
