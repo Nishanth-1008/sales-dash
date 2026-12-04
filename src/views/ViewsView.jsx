@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, Plus, Globe, FileClock, LayoutGrid } from 'lucide-react';
 import { useDatasetStore } from '../state/datasetStore';
+import { useDashboardStore } from '../state/dashboardStore';
 import { useSessionStore } from '../state/sessionStore';
 import { api } from '../engine/api';
 import { tableById } from '../engine/query';
@@ -48,7 +49,7 @@ function Editor({ initial, onClose }) {
 }
 
 export default function ViewsView() {
-  const { views, viewsBusy, loadViews, patchView, deleteView, saveViewFromCurrent, setConfig } = useDatasetStore(); const notify = useSessionStore((s) => s.notify); const setView = useSessionStore((s) => s.setView);
+  const { views, viewsBusy, loadViews, patchView, deleteView, saveViewFromCurrent, setConfig } = useDatasetStore(); const notify = useSessionStore((s) => s.notify); const setView = useDashboardStore((s) => s.setView);
   const [edit, setEdit] = useState(null);
   const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);
