@@ -47,8 +47,9 @@ describe('min sizes', () => {
     act(() => S().updateWidgetCfg(id, { text: 'l1\nl2\nl3\nl4\nl5', fontSize: 48 }));
     const w = S().page().widgets.find((x) => x.id === id);
     expect(w.pos.h).toBeGreaterThanOrEqual(minSize(w, S().config.canvas).h); expect(w.pos.h).toBeGreaterThan(3);
-    act(() => S().updateWidget(id, { style: { bg: '#112233', hideTitle: true } }));
-    expect(S().page().widgets.find((x) => x.id === id).style.bg).toBe('#112233');
+    act(() => S().updateWidget(id, { style: { shell: { bg: { kind: 'solid', color: '#112233' } }, hideTitle: true } }));
+    expect(S().page().widgets.find((x) => x.id === id).style.shell.bg).toEqual({ kind: 'solid', color: '#112233' });
+    expect(S().page().widgets.find((x) => x.id === id).style.hideTitle).toBe(true);
   });
 });
 describe('knowledge graph', () => {

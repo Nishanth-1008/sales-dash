@@ -97,17 +97,6 @@ export function clampWidget(w: WidgetV1, cv?: CanvasView): WidgetV1 {
 }
 export const clampCanvas = (cv: { cols: number; rowHeight: number; margin: number; pages: Array<{ widgets: WidgetV1[] }> }) => ({ ...cv, pages: cv.pages.map((pg) => ({ ...pg, widgets: pg.widgets.map((w) => clampWidget(w, { cols: cv.cols, margin: cv.margin, rowHeight: cv.rowHeight })) })) });
 
-/** Per-widget appearance → CSS custom properties read by styles.css (.wbody). */
-export function widgetStyleVars(s: Record<string, unknown> = {}): Record<string, string> {
-  const v: Record<string, string> = {};
-  if (s.bg) v['--w-bg'] = String(s.bg); if (s.fg) v['--w-fg'] = String(s.fg);
-  if (s.radius != null) v['--w-radius'] = `${Number(s.radius)}px`; if (s.pad != null) v['--w-pad'] = `${Number(s.pad)}px`;
-  if (s.titleSize) v['--w-title-fs'] = `${Number(s.titleSize)}px`; if (s.titleAlign) v['--w-title-align'] = String(s.titleAlign);
-  if (s.border === 'none') v['--w-border'] = '1px solid transparent'; else if (s.border === 'accent') v['--w-border'] = '2px solid var(--accent)';
-  if (s.shadow === false) v['--w-shadow'] = 'none';
-  return v;
-}
-
 /* ───── canvas v2: 48×10 grid (10 rowHeight × 10 margin) ───── */
 export const COLS2 = 48;
 export const ROW_HEIGHT2 = 10;

@@ -7,6 +7,8 @@ import { WIDGET_TYPES, newId, clampCanvas, clampWidget } from '../engine/canvas'
 import { api } from '../engine/api';
 import { ls, clearFile, saveFile } from '../engine/storage';
 import { setFmt } from '../engine/util';
+import { migrateConfigToV2 } from '../engine/migrate';
+import { migrateStyleToV2 } from '../engine/style';
 import { useSessionStore } from './sessionStore';
 import { loadThemeMode, type ThemeMode } from '../engine/theme';
 import { computeSelection } from '../engine/query';
@@ -136,7 +138,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   applyDataset: (ds, buffer) => {
     const saved = ls.get(`dash.config.${ds.signature}`, null) || ls.get('dash.config.last', null);
     const { config: rc, dropped } = reconcileConfig(ds, saved);
-    const config = applyRoles(ds, rc); config.canvas = clampCanvas(config.canvas);
+    const config = applyRoles(ds, migrateConfigToV2(rc, ds)); config.canvas = clampCanvas(config.canvas);
     save(`dash.config.${ds.signature}`, config); save('dash.config.last', config);
     const filters = sanitizeFilters(ds, ls.get(`dash.filters.${ds.signature}`, {}));
     set((s) => ({ dataset: ds, config, filters, buffer, loading: false, error: null, rev: s.rev + 1, editMode: false, selectedWidget: null }));
@@ -221,7 +223,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
       const view = previewId ? await api.getView(previewId) : await api.getPublic(slug!);
       const buf = await api.workbook(view.workbookId); await tick();
       const ds = makeDataset(buf, view.spec.fileName || 'workbook.xlsx', buf.byteLength);
-      const { config: rc } = reconcileConfig(ds, view.spec.config); let config = applyRoles(ds, rc);
+      const { config: rc } = reconcileConfig(ds, view.spec.config); let config = applyRoles(ds, migrateConfigToV2(rc, ds));
       const opt = view.spec.options || {}; const kf = (f: any) => `${f.table}::${f.col}`;
       let pages = config.canvas.pages.filter((p: any) => !view.spec.pageIds?.length || view.spec.pageIds.includes(p.id)); if (!pages.length) pages = config.canvas.pages;
       const defaults = sanitizeFilters(ds, view.spec.filters); const lockedFilters: Record<string, any> = {};
@@ -255,7 +257,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     get().patchPage((p: any) => ({ ...p, widgets: [...p.widgets, clampWidget({ id, type, title, cfg, pos: { x: 0, y: p.widgets.reduce((m: number, w: any) => Math.max(m, w.pos.y + w.pos.h), 0), w: t.w, h: t.h } }, cv)] }));
     set({ selectedWidget: id, editMode: true }); return id;
   },
-  updateWidget: (id, patch) => { const cv = get().config.canvas; get().patchPage((p: any) => ({ ...p, widgets: p.widgets.map((w: any) => (w.id === id ? clampWidget({ ...w, ...patch, cfg: patch.cfg ? { ...w.cfg, ...patch.cfg } : w.cfg, style: patch.style ? { ...(w.style || {}), ...patch.style } : w.style }, cv) : w)) })); },
+  updateWidget: (id, patch) => { const cv = get().config.canvas; get().patchPage((p: any) => ({ ...p, widgets: p.widgets.map((w: any) => (w.id === id ? clampWidget({ ...w, ...patch, cfg: patch.cfg ? { ...w.cfg, ...patch.cfg } : w.cfg, style: patch.style ? { ...migrateStyleToV2(w.style), ...patch.style } : w.style }, cv) : w)) })); },
   updateWidgetCfg: (id, cfg) => get().updateWidget(id, { cfg }),
   removeWidget: (id) => { get().patchPage((p: any) => ({ ...p, widgets: p.widgets.filter((w: any) => w.id !== id) })); set({ selectedWidget: null }); },
   duplicateWidget: (id) => { const nid = newId(); get().patchPage((p: any) => { const w = p.widgets.find((x: any) => x.id === id); if (!w) return p; return { ...p, widgets: [...p.widgets, { ...w, id: nid, cfg: { ...w.cfg }, pos: { ...w.pos, y: w.pos.y + w.pos.h } }] }; }); set({ selectedWidget: nid }); },

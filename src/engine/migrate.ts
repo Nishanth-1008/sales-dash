@@ -1,6 +1,7 @@
 /** Config migration v1 → v2. Pure and idempotent: running it twice yields the same result. */
 import { migrateCanvasV1ToV2, defaultCanvasV2, CanvasV2, WidgetV2 } from './canvas';
 import { buildDefaultConfig, DEFAULT_THEME } from './calc';
+import { migrateStyleToV2 } from './style';
 
 export interface ThemeConfig {
   primary: string; accent: string; secondary: string; bg: string;
@@ -28,9 +29,18 @@ export function migrateConfigToV2(config: any, ds?: any): ConfigV2 {
 
   const base = config || {};
   const canvasV1 = base.canvas || (ds ? defaultCanvasV2().pages : undefined);
-  const canvas: CanvasV2 = canvasV1 && canvasV1.cols === 24
-    ? migrateCanvasV1ToV2(canvasV1)
-    : (canvasV1 && canvasV1.cols === 48 ? canvasV1 : defaultCanvasV2());
+  const canvas: CanvasV2 = (() => {
+    const c = canvasV1 && canvasV1.cols === 24
+      ? migrateCanvasV1ToV2(canvasV1)
+      : (canvasV1 && canvasV1.cols === 48 ? canvasV1 : defaultCanvasV2());
+    return {
+      ...c,
+      pages: c.pages.map((pg: any) => ({
+        ...pg,
+        widgets: pg.widgets.map((w: any) => ({ ...w, style: migrateStyleToV2(w.style) }))
+      })),
+    };
+  })();
 
   const theme: ThemeConfig = {
     primary: base.theme?.primary ?? DEFAULT_THEME.primary,

@@ -4,7 +4,8 @@ import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import { Settings2, Copy, Trash2, GripVertical, Plus, Lock, Unlock, LayoutGrid, Pencil, X, Check } from 'lucide-react';
 import { useDatasetStore } from '../../state/datasetStore';
-import { WIDGET_TYPES, minSize, widgetStyleVars } from '../../engine/canvas';
+import { WIDGET_TYPES, minSize } from '../../engine/canvas';
+import { compileStyle, migrateStyleToV2 } from '../../engine/style';
 import KpiWidget from '../panels/KpiWidget';
 import Matrix from '../panels/Matrix';
 import TargetComparison from '../panels/TargetComparison';
@@ -96,7 +97,7 @@ export default function Canvas({ readOnly = false }) {
                 <div key={w.id} className={`wcell ${selectedWidget === w.id && editMode ? 'selected' : ''}`} onClick={() => editMode && selectWidget(w.id)}>
                   {editMode && <div className="wbar"><span className={`widget-drag ${canMove ? '' : 'nodrag'}`}><GripVertical size={14} />{w.title || WIDGET_TYPES[w.type].name}</span>
                     <button title="Settings" onClick={(e) => { e.stopPropagation(); selectWidget(w.id); }}><Settings2 size={14} /></button><button title="Duplicate" onClick={(e) => { e.stopPropagation(); duplicateWidget(w.id); }}><Copy size={14} /></button><button title="Delete" onClick={(e) => { e.stopPropagation(); removeWidget(w.id); }}><Trash2 size={14} /></button></div>}
-                  <div className={`wbody ${w.style?.hideTitle ? 'no-title' : ''} ${w.type === 'text' && selectedWidget === w.id ? 'live' : ''}`} style={widgetStyleVars(w.style)}><Boundary k={`${rev}-${w.id}`}><R w={w} /></Boundary></div>
+                  <div className={`wbody ${w.style?.hideTitle ? 'no-title' : ''} ${w.type === 'text' && selectedWidget === w.id ? 'live' : ''}`} style={compileStyle(migrateStyleToV2(w.style))} data-part="shell"><Boundary k={`${rev}-${w.id}`}><R w={w} /></Boundary></div>
                 </div>);
             })}
           </ReactGridLayout>)}

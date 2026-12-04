@@ -91,7 +91,7 @@ export default function WidgetSettings() {
       <div className="wf wide fmt-row"><Chk label="Bold" value={c.bold} onChange={(v) => set({ bold: v })} /><Chk label="Italic" value={c.italic} onChange={(v) => set({ italic: v })} /><Chk label="Underline" value={c.underline} onChange={(v) => set({ underline: v })} /></div></>; break;
     default: body = <p className="hint">This widget uses the mapped Target / Actual / LY / L3M measures from Settings.</p>;
   }
-  const st = w.style || {}; const sset = (p) => updateWidget(w.id, { style: p }); const mn = minSize(w, config.canvas);
+  const st = (w.style && w.style.shell ? w.style.shell : w.style) || {}; const sset = (p) => { const { hideTitle, ...rest } = p; updateWidget(w.id, { style: { shell: { ...(w.style && w.style.shell ? w.style.shell : {}), ...rest }, parts: w.style?.parts || {}, ...(hideTitle !== undefined ? { hideTitle } : w.style?.hideTitle !== undefined ? { hideTitle: w.style.hideTitle } : {}) } }); }; const mn = minSize(w, config.canvas);
   return (
     <aside className="wsettings">
       <div className="ws-head"><b>{WIDGET_TYPES[w.type].name}</b><button className="icon-btn-ghost" onClick={() => selectWidget(null)}><X size={16} /></button></div>
@@ -101,9 +101,9 @@ export default function WidgetSettings() {
         <h4 className="ws-sub wide">Appearance</h4>
         <Col label="Background" value={st.bg} onChange={(v) => sset({ bg: v })} /><Col label="Text colour" value={st.fg} onChange={(v) => sset({ fg: v })} />
         <Num label="Corner radius (px)" min={0} max={32} value={st.radius} ph="theme" onChange={(v) => sset({ radius: v })} /><Num label="Padding (px)" min={0} max={40} value={st.pad} ph="theme" onChange={(v) => sset({ pad: v })} />
-        {w.type !== 'text' && <><Num label="Title size (px)" min={10} max={40} value={st.titleSize} ph="theme" onChange={(v) => sset({ titleSize: v })} /><Sel label="Title align" value={st.titleAlign || ''} onChange={(v) => sset({ titleAlign: v })} options={[{ value: '', label: 'Default' }, 'left', 'center', 'right']} /><Chk label="Hide the title" value={st.hideTitle} onChange={(v) => sset({ hideTitle: v })} /></>}
+        {w.type !== 'text' && <><Num label="Title size (px)" min={10} max={40} value={st.titleSize} ph="theme" onChange={(v) => sset({ titleSize: v })} /><Sel label="Title align" value={st.titleAlign || ''} onChange={(v) => sset({ titleAlign: v })} options={[{ value: '', label: 'Default' }, 'left', 'center', 'right']} /><Chk label="Hide the title" value={w.style?.hideTitle ?? st.hideTitle} onChange={(v) => sset({ hideTitle: v })} /></>}
         <Sel label="Border" value={st.border || ''} onChange={(v) => sset({ border: v })} options={[{ value: '', label: 'Theme default' }, { value: 'none', label: 'None' }, { value: 'accent', label: 'Accent' }]} /><Chk label="Drop shadow" value={st.shadow !== false} onChange={(v) => sset({ shadow: v })} />
-        <button className="btn-secondary sm" onClick={() => updateWidget(w.id, { style: Object.fromEntries(Object.keys(st).map((k) => [k, undefined])) })}>Reset appearance</button>
+        <button className="btn-secondary sm" onClick={() => updateWidget(w.id, { style: { shell: {}, parts: {} } })}>Reset appearance</button>
         <h4 className="ws-sub wide">Size</h4>
         <div className="ws-size"><F label={`Width (min ${mn.w}, max 24)`}><input type="number" min={mn.w} max="24" value={w.pos.w} onChange={(e) => updateWidget(w.id, { pos: { ...w.pos, w: Math.min(24, Math.max(mn.w, +e.target.value || mn.w)) } })} /></F><F label={`Height (min ${mn.h})`}><input type="number" min={mn.h} max="40" value={w.pos.h} onChange={(e) => updateWidget(w.id, { pos: { ...w.pos, h: Math.min(40, Math.max(mn.h, +e.target.value || mn.h)) } })} /></F></div>
       </div>

@@ -41,3 +41,30 @@ export function compileStyle(style: WidgetStyle): Record<string, string> {
   return vars;
 }
 function resolveColorMaybe(c: ColorRef | undefined): string | null { return c ? resolveColor(c) : null; }
+
+/** Detect whether a style object is already in part-based WidgetStyle format. */
+export function isWidgetStyleV2(s: Record<string, unknown> | undefined): boolean {
+  return Boolean(s && (s.shell || s.parts));
+}
+
+/** Migrate a legacy flat style object `{bg, fg, radius, pad, titleSize, titleAlign, border, shadow, hideTitle}` to part-based WidgetStyle. Idempotent. */
+export function migrateStyleToV2(s: Record<string, unknown> | undefined): WidgetStyle {
+  if (!s) return { shell: {}, parts: {} };
+  if (isWidgetStyleV2(s)) return s as unknown as WidgetStyle;
+  const shell: PartStyle = {};
+  if (s.bg) shell.bg = { kind: 'solid', color: String(s.bg) };
+  if (s.fg) shell.fg = { kind: 'solid', color: String(s.fg) };
+  if (s.radius != null) shell.radius = Number(s.radius);
+  if (s.pad != null) shell.pad = Number(s.pad);
+  if (s.titleSize) shell.titleSize = Number(s.titleSize);
+  if (s.titleAlign) shell.titleAlign = String(s.titleAlign);
+  if (s.border === 'none') shell.border = 'none';
+  else if (s.border === 'accent') shell.border = { width: 2, color: { kind: 'token', name: 'accent' }, style: 'solid' };
+  else if (s.border) shell.border = { width: 1, color: { kind: 'solid', color: String(s.border) }, style: 'solid' };
+  if (s.shadow === false) shell.shadow = false;
+  // hideTitle is a display toggle preserved on the style object for consumers.
+  if (s.hideTitle !== undefined) { (shell as any).hideTitle = s.hideTitle; }
+  const result: WidgetStyle = { shell, parts: {} };
+  if (s.hideTitle !== undefined) (result as any).hideTitle = s.hideTitle;
+  return result;
+}
