@@ -19,7 +19,7 @@ export async function getDb() {
   if (!pool) {
     pool = new Pool({
       connectionString: process.env.DATABASE_URL,
-      ssl: { rejectUnauthorized: false },
+      ssl: process.env.PG_SSL_INSECURE === '1' ? { rejectUnauthorized: false } : { rejectUnauthorized: true },
     });
   }
   if (!initialized) {
@@ -90,6 +90,28 @@ export async function getDb() {
         created_at BIGINT NOT NULL,
         updated_at BIGINT NOT NULL
       );
+
+      ALTER TABLE views ADD COLUMN IF NOT EXISTS dataset_policy TEXT DEFAULT 'latest';
+
+      CREATE TABLE IF NOT EXISTS dataset_series (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        schema_contract JSONB,
+        active_dataset_id TEXT,
+        created_at BIGINT NOT NULL,
+        updated_at BIGINT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS datasets (
+        id TEXT PRIMARY KEY,
+        series_id TEXT REFERENCES dataset_series(id),
+        workbook_id TEXT REFERENCES workbooks(id),
+        business_date TEXT NOT NULL,
+        snapshot BYTEA NOT NULL,
+        stats JSONB DEFAULT '{}'::jsonb,
+        created_at BIGINT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_datasets_series_created ON datasets(series_id, created_at DESC);
     `);
     initialized = true;
   }

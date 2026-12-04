@@ -3,10 +3,42 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { getDb } from './db.mjs';
 import { uploadObject, downloadObject, WORKBOOKS_BUCKET, isStorageConfigured } from './storage.mjs';
 import { generateSalesInsights, isAiConfigured } from './ai.mjs';
+import { encodeSnapshot, decodeSnapshot, projectSnapshotForView } from './snapshot.mjs';
+import { parseWorkbook } from '../src/engine/parse.js';
+import { lockSchemaContract, validateAgainstContract } from '../src/engine/contract.ts';
 
 const PASSWORD = process.env.ADMIN_PASSWORD || '';
-const SECRET = crypto.randomBytes(32).toString('hex');
-const sign = () => crypto.createHmac('sha256', SECRET).update(PASSWORD).digest('hex');
+const SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update(process.env.DATABASE_URL || 'dev-session-secret').digest('hex');
+const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
+const loginAttempts = new Map();
+
+const timingSafeStrEq = (a, b) => {
+  const ba = Buffer.from(String(a));
+  const bb = Buffer.from(String(b));
+  if (ba.length !== bb.length) return false;
+  return crypto.timingSafeEqual(ba, bb);
+};
+
+const signToken = () => {
+  const exp = Date.now() + TOKEN_TTL_MS;
+  const payload = Buffer.from(JSON.stringify({ role: 'admin', exp })).toString('base64url');
+  const sig = crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+};
+
+const verifySessionToken = (t) => {
+  const parts = String(t || '').split('.');
+  if (parts.length !== 2) return false;
+  const [payload, sig] = parts;
+  const expectedSig = crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
+  if (!timingSafeStrEq(sig, expectedSig)) return false;
+  try {
+    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+    return data.role === 'admin' && Number(data.exp) > Date.now();
+  } catch {
+    return false;
+  }
+};
 const MAX_BODY = 150 * 1024 * 1024;
 
 const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL || '';
@@ -32,7 +64,7 @@ const getActor = async (req) => {
     }
   }
   if (!PASSWORD) return { admin: true, actorId: 'admin' };
-  const ok = t.length === sign().length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(sign()));
+  const ok = verifySessionToken(t);
   return { admin: ok, actorId: ok ? 'admin-password' : 'anonymous' };
 };
 
@@ -81,8 +113,18 @@ export async function handleApi(req, res) {
       }), true;
     }
     if (p === '/api/login' && m === 'POST') {
+      const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local';
+      const now = Date.now();
+      const rec = loginAttempts.get(ip) || { count: 0, resetAt: now + 60_000 };
+      if (now > rec.resetAt) { rec.count = 0; rec.resetAt = now + 60_000; }
+      if (rec.count >= 10) return json(res, 429, { error: 'Too many login attempts. Try again in a minute.' }), true;
       const { password } = await readJson(req);
-      if (!PASSWORD || password === PASSWORD) return json(res, 200, { token: PASSWORD ? sign() : '' }), true;
+      if (!PASSWORD || timingSafeStrEq(password || '', PASSWORD)) {
+        loginAttempts.delete(ip);
+        return json(res, 200, { token: PASSWORD ? signToken() : '' }), true;
+      }
+      rec.count++;
+      loginAttempts.set(ip, rec);
       return json(res, 401, { error: 'Wrong password.' }), true;
     }
     /* public, read-only */
@@ -184,6 +226,88 @@ export async function handleApi(req, res) {
         await logAudit(db, actor.actorId, 'workbook.upload', 'workbook', id, { name, size: buf.length, storageStatus });
       }
       return json(res, 200, { id }), true;
+    }
+
+    /* Datasets (P1: server-side parse, contract validation, gzip snapshot) */
+    if (p === '/api/datasets' && m === 'POST') {
+      const buf = await readBody(req);
+      if (!buf.length) return json(res, 400, { error: 'Empty upload.' }), true;
+      const name = decodeURIComponent(req.headers['x-filename'] || 'workbook.xlsx');
+      const businessDate = String(url.searchParams.get('date') || new Date().toISOString().slice(0, 10));
+      const lock = url.searchParams.get('lock') === '1';
+      const seriesId = String(url.searchParams.get('seriesId') || 'default');
+
+      const parsed = parseWorkbook(new Uint8Array(buf), name, buf.length);
+      const seriesRow = (await db.query('SELECT * FROM dataset_series WHERE id = $1', [seriesId])).rows[0];
+      let contract = seriesRow?.schema_contract || null;
+      const prevDs = seriesRow?.active_dataset_id
+        ? (await db.query('SELECT stats FROM datasets WHERE id = $1', [seriesRow.active_dataset_id])).rows[0]
+        : null;
+      const prevRows = prevDs?.stats?.tables
+        ? Object.fromEntries(prevDs.stats.tables.map((t) => [t.id, t.rows]))
+        : {};
+
+      const report = validateAgainstContract(parsed, contract, prevRows);
+      if (!report.ok) {
+        return json(res, 422, { error: 'Schema validation failed.', report }), true;
+      }
+
+      if (!contract && lock) {
+        contract = lockSchemaContract(parsed, seriesId);
+      }
+
+      const checksum = crypto.createHash('sha256').update(buf).digest('hex');
+      const workbookId = checksum.slice(0, 24);
+      const existingWb = await db.query('SELECT id FROM workbooks WHERE id = $1', [workbookId]);
+      if (existingWb.rows.length === 0) {
+        let storageKey = null;
+        let storageBucket = null;
+        let storageStatus = 'pending';
+        if (isStorageConfigured()) {
+          const safeName = name.replace(/[^a-zA-Z0-9._-]/g, '_');
+          storageKey = `workbooks/${workbookId}/${safeName}`;
+          storageBucket = WORKBOOKS_BUCKET;
+          await uploadObject(storageBucket, storageKey, buf, req.headers['content-type'] || 'application/octet-stream');
+          storageStatus = 'uploaded';
+        }
+        await db.query(
+          'INSERT INTO workbooks (id, name, size, created_at, data, storage_key, storage_bucket, content_type, checksum, storage_status) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
+          [workbookId, name, buf.length, Date.now(), storageStatus === 'uploaded' ? null : buf, storageKey, storageBucket, req.headers['content-type'] || 'application/octet-stream', checksum, storageStatus]
+        );
+      }
+
+      const datasetId = crypto.randomUUID();
+      const now = Date.now();
+      const snapBuf = encodeSnapshot(parsed);
+      if (!seriesRow) {
+        await db.query(
+          'INSERT INTO dataset_series (id, name, schema_contract, active_dataset_id, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6)',
+          [seriesId, name, contract ? JSON.stringify(contract) : null, datasetId, now, now]
+        );
+      } else {
+        await db.query(
+          'UPDATE dataset_series SET schema_contract = COALESCE($1, schema_contract), active_dataset_id = $2, updated_at = $3 WHERE id = $4',
+          [contract ? JSON.stringify(contract) : null, datasetId, now, seriesId]
+        );
+      }
+      await db.query(
+        'INSERT INTO datasets (id, series_id, workbook_id, business_date, snapshot, stats, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)',
+        [datasetId, seriesId, workbookId, businessDate, snapBuf, JSON.stringify(report.stats), now]
+      );
+      await logAudit(db, actor.actorId, 'dataset.upload', 'dataset', datasetId, { workbookId, businessDate, rows: report.stats.tables.length });
+      return json(res, 200, { ok: true, datasetId, workbookId, businessDate, report }), true;
+    }
+
+    if (p === '/api/datasets/latest/snapshot' && m === 'GET') {
+      const row = (await db.query('SELECT id, series_id, workbook_id, business_date, snapshot, created_at FROM datasets ORDER BY created_at DESC LIMIT 1')).rows[0];
+      if (!row) return json(res, 404, { error: 'No datasets uploaded yet.' }), true;
+      return json(res, 200, {
+        datasetId: row.id,
+        seriesId: row.series_id,
+        workbookId: row.workbook_id,
+        businessDate: row.business_date,
+        parsed: decodeSnapshot(Buffer.from(row.snapshot)),
+      }), true;
     }
 
     /* AI Insights & Reports */
