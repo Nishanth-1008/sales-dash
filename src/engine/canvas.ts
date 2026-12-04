@@ -107,3 +107,32 @@ export function widgetStyleVars(s: Record<string, unknown> = {}): Record<string,
   if (s.shadow === false) v['--w-shadow'] = 'none';
   return v;
 }
+
+/* ───── canvas v2: 48×10 grid (10 rowHeight × 10 margin) ───── */
+export const COLS2 = 48;
+export const ROW_HEIGHT2 = 10;
+export const MARGIN2 = 10;
+export const BREAKPOINTS = { desktop: 48, tablet: 24, phone: 8 } as const;
+export type Breakpoint = keyof typeof BREAKPOINTS;
+export interface WidgetV2 { id: string; type: string; title?: string; cfg: Record<string, unknown>; pos: Pos; style?: Record<string, unknown>; }
+export interface PageV2 { id: string; name: string; widgets: WidgetV2[]; breakpoints?: Record<Breakpoint, Partial<Pos>>; }
+export interface CanvasV2 { cols: number; rowHeight: number; margin: number; activePage: string; locked: boolean; pages: PageV2[]; }
+
+/** Pixel-identical v1 (24×30×10) → v2 (48×10×10): both pitch axes halve, so x*2, y*2, w*2, h*2. */
+export function migrateCanvasV1ToV2(v1: { cols: number; rowHeight: number; margin: number; activePage?: string; locked?: boolean; pages: Array<{ id: string; name: string; widgets: WidgetV1[] }> }): CanvasV2 {
+  return {
+    cols: COLS2, rowHeight: ROW_HEIGHT2, margin: MARGIN2,
+    activePage: v1.activePage ?? 'p1', locked: !!v1.locked,
+    pages: (v1.pages || []).map((pg) => ({
+      id: pg.id, name: pg.name,
+      widgets: pg.widgets.map((w) => ({ ...w, pos: { x: w.pos.x * 2, y: w.pos.y * 2, w: w.pos.w * 2, h: w.pos.h * 2 } })),
+    })),
+  };
+}
+
+export function defaultCanvasV2(): CanvasV2 {
+  return { cols: COLS2, rowHeight: ROW_HEIGHT2, margin: MARGIN2, activePage: 'p1', locked: false, pages: [{ id: 'p1', name: 'Overview', widgets: [] }] };
+}
+
+/** Pixel height occupied by h grid rows (pitch × h − trailing margin). v1: 40h−10; v2: 20h−10. */
+export function canvasPxHeight(h: number, cv: { rowHeight: number; margin: number }) { return h * (cv.rowHeight + cv.margin) - cv.margin; }
