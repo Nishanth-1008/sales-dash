@@ -35,5 +35,5 @@ export default function KpiWidget({ w }) {
     else body = <><h2>{title('Pacing & Run Rate')}</h2>{['timelaps', 'cr', 'rr'].map((id) => M[id] && <div className="pace-row" key={id} title={M[id].error || M[id].def?.formula}><span>{M[id].def?.label}:<Flag m={M[id]} /></span><b>{fmtMetric(M[id], config)}</b></div>)}</>;
   }
   const k = { '--kpi-fs': cfg.valueSize ? `${cfg.valueSize}px` : undefined, textAlign: cfg.align || undefined, alignItems: cfg.align === 'left' ? 'flex-start' : cfg.align === 'right' ? 'flex-end' : undefined };
-  return <div className={`metric panel kpi-w ${kind === 'preset' && cfg.preset === 'pacing' ? 'pacing' : ''} ${cfg.hideSub ? 'hide-sub' : ''}`} style={k} data-prefix={cfg.prefix || undefined} data-suffix={cfg.suffix || undefined}>{body}{cfg.note && <span className="metric-note">{cfg.note}</span>}</div>;
+  return <div className={`metric panel kpi-w ${kind === 'preset' && cfg.preset === 'pacing' ? 'pacing' : ''} ${cfg.hideSub ? 'hide-sub' : ''}`} style={k}>{body}{cfg.note && <span className="metric-note">{cfg.note}</span>}</div>;
 }

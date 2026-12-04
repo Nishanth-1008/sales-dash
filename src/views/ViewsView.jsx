@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, Plus, Globe, FileClock } from 'lucide-react';
+import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, Plus, Globe, FileClock, LayoutGrid } from 'lucide-react';
 import { useDatasetStore } from '../state/datasetStore';
 import { useSessionStore } from '../state/sessionStore';
 import { api } from '../engine/api';
@@ -48,12 +48,18 @@ function Editor({ initial, onClose }) {
 }
 
 export default function ViewsView() {
-  const { views, viewsBusy, loadViews, patchView, deleteView, saveViewFromCurrent } = useDatasetStore(); const notify = useSessionStore((s) => s.notify);
+  const { views, viewsBusy, loadViews, patchView, deleteView, saveViewFromCurrent, setConfig } = useDatasetStore(); const notify = useSessionStore((s) => s.notify); const setView = useSessionStore((s) => s.setView);
   const [edit, setEdit] = useState(null);
   const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);
   const fromView = (v) => ({ id: v.id, name: v.name, slug: v.slug, description: v.description, published: v.published, listed: v.listed, pageIds: v.spec.pageIds || [], filterIds: v.spec.options?.filterIds || v.spec.config.filters.map(fk), useCurrentFilters: Object.keys(v.spec.filters || {}).length > 0, showFilterBar: v.spec.options?.showFilterBar !== false, showTitle: v.spec.options?.showTitle !== false, allowExport: !!v.spec.options?.allowExport, theme: v.spec.options?.theme || 'system', datasetPolicy: v.datasetPolicy ?? 'latest' });
   const resnap = async (v) => { try { const f = fromView(v); await saveViewFromCurrent({ ...f, useCurrentFilters: f.useCurrentFilters, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } }); } catch (e) { notify(e.message); } };
+  const applyToDashboard = (v) => {
+    if (v.spec?.config) setConfig(v.spec.config);
+    if (v.spec?.filters) useDatasetStore.setState({ filters: v.spec.filters });
+    setView('dashboard');
+    notify(`Applied “${v.name}” settings and layout to dashboard.`);
+  };
   const copy = async (v) => { try { await navigator.clipboard.writeText(link(v.slug)); notify('Link copied.'); } catch { notify(link(v.slug)); } };
   const sorted = useMemo(() => [...views].sort((a, b) => b.updatedAt - a.updatedAt), [views]);
   return (
@@ -74,6 +80,7 @@ export default function ViewsView() {
               {v.published ? <><button className="btn-secondary sm" onClick={() => copy(v)}><Copy size={13} /> Copy link</button><a className="btn-secondary sm" href={`#/v/${v.slug}`} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Open</a></> : <a className="btn-secondary sm" href={`#/preview/${v.id}`} target="_blank" rel="noreferrer"><FileClock size={13} /> Preview</a>}
               <button className="btn-secondary sm" onClick={() => patchView(v.id, { published: !v.published })}>{v.published ? <><EyeOff size={13} /> Unpublish</> : <><Globe size={13} /> Publish</>}</button>
               <button className="btn-secondary sm" onClick={() => setEdit(v)}><Pencil size={13} /> Edit</button>
+              <button className="btn-secondary sm" onClick={() => applyToDashboard(v)} title="Load this view's settings and layout into the admin dashboard"><LayoutGrid size={13} /> Apply to dashboard</button>
               <button className="btn-secondary sm" onClick={() => resnap(v)} title="Replace the layout, theme, formulas and workbook with the current admin dashboard"><RefreshCw size={13} /> Update from dashboard</button>
               <button className="btn-secondary sm danger" onClick={async () => { if (await dia.confirm(`Delete “${v.name}”? Its link stops working.`)) deleteView(v.id); }}><Trash2 size={13} /></button>
             </div>

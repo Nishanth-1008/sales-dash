@@ -15,6 +15,8 @@ export interface WidgetStyle { shell: PartStyle; parts: Record<string, PartStyle
 
 /** Resolve one ColorRef to a CSS value. token:name → var(--color-name). */
 export function resolveColor(c: ColorRef): string {
+  if (!c) return '';
+  if (typeof c === 'string') return c;
   if (c.kind === 'token') return `var(--color-${c.name})`;
   if (c.kind === 'solid') return c.color;
   return `linear-gradient(${c.stops.map((s) => `${s.color} ${s.offset}`).join(', ')})`;

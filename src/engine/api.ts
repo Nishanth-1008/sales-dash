@@ -38,7 +38,7 @@ export const api = {
     if (date) qs.set('date', date);
     if (lock) qs.set('lock', '1');
     if (seriesId) qs.set('seriesId', seriesId);
-    const path = `/api/datasets${qs.toString() ? '?' + qs.toString() : ''}`;
+    const path = `/datasets${qs.toString() ? '?' + qs.toString() : ''}`;
     return call(path, { method: 'POST', raw: true, body: buffer, headers: { 'X-Filename': encodeURIComponent(name), 'Content-Type': 'application/octet-stream' } });
   },
   workbook: (id: string) => call(`/workbooks/${id}`, { binary: true }),

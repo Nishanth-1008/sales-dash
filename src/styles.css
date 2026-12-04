@@ -265,7 +265,7 @@ input,select,textarea{background:var(--surface);color:var(--text);border-color:v
 .wbody .metric h2{font-size:var(--shell-title-fs,19px);text-align:var(--shell-title-align,inherit)}
 .wbody.no-title .panel-head h2,.wbody.no-title .metric h2{display:none}.wbody.no-title .panel-head{min-height:0;margin:0}
 .wbody{overflow:hidden;border-radius:var(--shell-radius,var(--radius))}.wbody>*{min-width:0;max-width:100%}
-.kpi-w strong{font-size:var(--kpi-fs,clamp(20px,2.2vw,32px))}.kpi-w.hide-sub .metric-sub,.kpi-w.hide-sub .pace-row{display:none}.metric-note{font-size:12px;color:var(--muted);margin-top:6px}
+.kpi-w strong{font-size:var(--kpi-fs,clamp(20px,2.2vw,32px))}.kpi-w .metric-flex{display:flex;align-items:center;justify-content:center;gap:12px}.kpi-w.hide-sub .metric-sub,.kpi-w.hide-sub .pace-row{display:none}.metric-note{font-size:12px;color:var(--muted);margin-top:6px}
 .kpi-w{overflow:hidden}.kpi-w h2{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @container (max-height:118px){.kpi-w .metric-sub,.kpi-w .metric-note{display:none}.kpi-w h2{margin:0 0 4px}}
 @container (max-width:200px){.kpi-w strong{font-size:clamp(16px,11cqw,28px)}.kpi-w h2{font-size:12px}.kpi-w .metric-flex .donut,.kpi-w .metric-flex>div:last-child{display:none}}
