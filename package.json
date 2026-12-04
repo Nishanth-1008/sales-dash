@@ -9,15 +9,16 @@
     "preview": "vite preview",
     "test": "vitest run",
     "start": "node server/index.mjs",
-    "build:start": "vite build && node server/index.mjs",
-    "check": "tsc --noEmit && npm run test && npm run build"
+    "build:start": "vite build && node server/index.mjs"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
     "@aws-sdk/s3-request-presigner": "^3.1183.0",
-    "@fontsource-variable/plus-jakarta-sans": "^5.1.0",
+    "@neon/config": "^1.14.13",
+    "@neon/env": "^2.1.16",
     "@tanstack/react-table": "^8.21.3",
     "@vitejs/plugin-react": "^4.3.4",
+    "better-sqlite3": "^13.2.0",
     "dotenv": "^18.0.10",
     "echarts": "^6.1.0",
     "echarts-for-react": "^3.1.0",
@@ -29,21 +30,13 @@
     "react-grid-layout": "^2.3.0",
     "vite": "^6.0.5",
     "xlsx": "^0.18.5",
-    "zod": "^3.24.1",
     "zustand": "^5.1.0"
   },
   "devDependencies": {
-    "@neon/config": "^1.14.13",
-    "@neon/env": "^2.1.16",
     "@testing-library/react": "^16.3.3",
     "@testing-library/user-event": "^14.6.13",
-    "@types/node": "^22.10.0",
-    "@types/react": "^18.3.12",
-    "@types/react-dom": "^18.3.1",
     "jsdom": "^31.0.1",
     "playwright": "^1.65.1",
-    "typescript": "^5.7.0",
-    "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.2"
   }
 }

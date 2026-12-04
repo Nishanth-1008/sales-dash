@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import Chart from '../../ui/Chart';
+import Chart from '../common/Chart';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { buildKnowledgeGraph, GRAPH_CATEGORIES } from '../../engine/graph';
 import { fmtNum } from '../../engine/util';

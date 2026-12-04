@@ -6,7 +6,6 @@ import { tableById } from '../engine/query';
 import { fmtNum } from '../engine/util';
 import KnowledgeGraph from '../components/model/KnowledgeGraph';
 import { COL_FORMATS } from '../components/explorer/DataTable';
-import Dialog from '../ui/Dialog';
 
 const TABS = [['graph', 'Knowledge graph'], ['tables', 'Tables'], ['relationships', 'Relationships'], ['columns', 'Columns']];
 const Pick = ({ ds, v, set }) => (<><select value={v.table} onChange={(e) => set({ table: e.target.value, col: tableById(ds, e.target.value).cols[0].key })}>{ds.tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select><select value={v.col} onChange={(e) => set({ ...v, col: e.target.value })}>{tableById(ds, v.table).cols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></>);
@@ -31,7 +30,7 @@ function Relationships({ ds, config, setConfig }) {
   const rels = config.relationships; const rev = useDashboardStore((s) => s.rev);
   const upd = (id, patch) => setConfig({ relationships: rels.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const name = (id) => tableById(ds, id)?.name || id;
-  const [a, setA] = useState({ table: ds.tables[0].id, col: ds.tables[0].cols[0].key }); const [b, setB] = useState({ table: ds.tables[ds.tables.length - 1].id, col: ds.tables[ds.tables.length - 1].cols[0].key }); const [redetectDialog, setRedetectDialog] = useState(null);
+  const [a, setA] = useState({ table: ds.tables[0].id, col: ds.tables[0].cols[0].key }); const [b, setB] = useState({ table: ds.tables[ds.tables.length - 1].id, col: ds.tables[ds.tables.length - 1].cols[0].key });
   const cols = (p) => { const t = tableById(ds, p.table); const c = t?.cols.find((x) => x.key === p.col); return t && c ? { table: t, col: c } : null; };
   const check = useMemo(() => { const x = cols(a), y = cols(b); return x && y ? validatePair(x, y) : null; }, [a, b, ds, rev]); // eslint-disable-line
   const sample = useMemo(() => (check?.ok ? unmatchedSample(check.many, check.one) : []), [check]);
@@ -42,7 +41,7 @@ function Relationships({ ds, config, setConfig }) {
     if (!res?.ok) { setErr(res?.reason || 'Those columns cannot be joined.'); return; }
     setErr(''); upd(r.id, { many: { table: res.many.table.id, col: res.many.col.key }, one: { table: res.one.table.id, col: res.one.col.key }, cardinality: res.cardinality, matchedPct: res.stats.matchedPct, unmatchedRows: res.stats.unmatchedRows, source: 'manual' });
   };
-  const redetect = () => setRedetectDialog({ type: 'confirm', title: 'Reset detected relationships', message: 'Reset detected relationships to what the workbook suggests? Manual ones stay.', onConfirm: () => { setConfig({ relationships: [...ds.relationships.map((r) => ({ ...r })), ...rels.filter((r) => r.source === 'manual')] }); setRedetectDialog(null); }, onCancel: () => setRedetectDialog(null) });
+  const redetect = () => { if (!window.confirm('Reset detected relationships to what the workbook suggests? Manual ones stay.')) return; setConfig({ relationships: [...ds.relationships.map((r) => ({ ...r })), ...rels.filter((r) => r.source === 'manual')] }); };
   const live = rels.filter((r) => !r.ignored), ignored = rels.filter((r) => r.ignored);
   return <>
     <div className="panel-head"><h3 className="sub" style={{ margin: 0 }}>Relationships</h3><div className="inline-ms"><button className="btn-secondary sm" onClick={redetect}><RotateCcw size={13} /> Re-detect</button></div></div>
@@ -62,7 +61,6 @@ function Relationships({ ds, config, setConfig }) {
     <div className="rel-form"><Pick ds={ds} v={a} set={setA} /><span>↔</span><Pick ds={ds} v={b} set={setB} /><button className="btn-primary" disabled={!check?.ok} onClick={add}>Add</button></div>
     {check && <p className={`hint ${check.ok ? '' : 'err'}`}>{check.ok ? `Valid ${check.cardinality}: ${name(check.many.table.id)}.${check.many.col.label} → ${name(check.one.table.id)}.${check.one.col.label}. ${fmtNum(check.stats.matchedPct, 1)}% of rows match; ${check.stats.unmatchedRows} do not.` : check.reason}</p>}
     {check?.ok && sample.length > 0 && <p className="hint">Values on the many side with no match: {sample.map((v) => <code key={v} className="val">{v}</code>)}{check.stats.unmatchedRows > sample.length ? ' …' : ''}</p>}
-    {redetectDialog && <Dialog open type={redetectDialog.type} title={redetectDialog.title} message={redetectDialog.message} onConfirm={redetectDialog.onConfirm} onCancel={redetectDialog.onCancel} onClose={() => setRedetectDialog(null)} />}
   </>;
 }
 

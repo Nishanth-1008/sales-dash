@@ -1,6 +1,6 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { RefreshCw, UploadCloud, Search, Share2, Download, RotateCcw, BarChart3 } from 'lucide-react';
-import { ThemeToggle } from '../ui/ThemeToggle';
+import { ThemeToggle } from './common/ThemeToggle';
 import { useDashboardStore, useSelection, useMetrics } from '../store/dashboardStore';
 import { tableToAoA, downloadXLSX, downloadCSV } from '../engine/exporters';
 import { rowIdx } from '../engine/query';

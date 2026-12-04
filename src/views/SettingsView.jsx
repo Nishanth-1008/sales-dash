@@ -49,7 +49,7 @@ function Appearance({ config, setConfig }) {
     <div className="form-grid"><Row label={`Corner radius: ${th.radius}px`}><input type="range" min="0" max="24" value={th.radius} onChange={(e) => set({ radius: +e.target.value })} /></Row><Row label={`Text size: ${th.fontScale}%`}><input type="range" min="80" max="125" step="5" value={th.fontScale} onChange={(e) => set({ fontScale: +e.target.value })} /></Row>
       <Row label="Density"><select value={th.density} onChange={(e) => set({ density: e.target.value })}><option value="comfortable">Comfortable</option><option value="compact">Compact</option></select></Row>
       <Row label="Panel style"><select value={th.panelStyle || 'card'} onChange={(e) => set({ panelStyle: e.target.value })}><option value="card">Card (shadow)</option><option value="flat">Flat (border)</option></select></Row>
-      <Row label={`Canvas row height: ${cv.rowHeight}px`} hint="Taller rows make every widget taller."><input type="range" min="5" max="30" step="1" value={cv.rowHeight} onChange={(e) => setConfig({ canvas: { ...cv, rowHeight: +e.target.value } })} /></Row>
+      <Row label={`Canvas row height: ${cv.rowHeight}px`} hint="Taller rows make every widget taller."><input type="range" min="20" max="60" step="2" value={cv.rowHeight} onChange={(e) => setConfig({ canvas: { ...cv, rowHeight: +e.target.value } })} /></Row>
       <Row label={`Gap between widgets: ${cv.margin}px`}><input type="range" min="0" max="30" value={cv.margin} onChange={(e) => setConfig({ canvas: { ...cv, margin: +e.target.value } })} /></Row></div>
     <p className="hint">Rearranging, resizing and adding widgets is done on the dashboard with the Customize button.</p>
   </>;

@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
-import Chart from '../../ui/Chart';
-import Panel from '../../ui/Panel';
-import MultiSelect from '../../ui/MultiSelect';
+import Chart from '../common/Chart';
+import Panel from '../common/Panel';
+import MultiSelect from '../common/MultiSelect';
 import { useDashboardStore, useSelection } from '../../store/dashboardStore';
 import { findTrendTable } from '../../engine/autochart';
 import { useWCfg } from './shared';

@@ -1,16 +1,16 @@
 /** Dashboard canvas: widget registry, default layout, helpers. Pure (no imports from calc to avoid cycles). */
-export const COLS = 48;
+export const COLS = 24;
 export const WIDGET_TYPES = {
-  kpi: { name: 'KPI card', w: 10, h: 8, desc: 'A single number: a preset, a metric, or any column aggregate' },
-  matrix: { name: 'Matrix', w: 16, h: 20, desc: 'Expandable table by one or two dimensions with metrics' },
-  target: { name: 'Target vs Achievement', w: 16, h: 20, desc: 'Gauge and comparison bars' },
-  dim: { name: 'Breakdown chart', w: 16, h: 18, desc: 'Actual (and target) by a category, click to filter' },
-  chart: { name: 'Chart builder', w: 16, h: 18, desc: 'Any table, dimension, measures, aggregation and chart type' },
-  trend: { name: 'Trend', w: 16, h: 18, desc: 'Time trend from a month column' },
-  daily: { name: 'Daily', w: 16, h: 18, desc: 'Day-wise bars and lines' },
-  period: { name: 'Period comparison', w: 16, h: 18, desc: 'Compare totals of several numeric columns' },
-  table: { name: 'Data table', w: 24, h: 24, desc: 'Any table with search, sort and paging' },
-  text: { name: 'Text / note', w: 12, h: 6, desc: 'Heading or commentary' },
+  kpi: { name: 'KPI card', w: 5, h: 4, desc: 'A single number: a preset, a metric, or any column aggregate' },
+  matrix: { name: 'Matrix', w: 8, h: 10, desc: 'Expandable table by one or two dimensions with metrics' },
+  target: { name: 'Target vs Achievement', w: 8, h: 10, desc: 'Gauge and comparison bars' },
+  dim: { name: 'Breakdown chart', w: 8, h: 9, desc: 'Actual (and target) by a category, click to filter' },
+  chart: { name: 'Chart builder', w: 8, h: 9, desc: 'Any table, dimension, measures, aggregation and chart type' },
+  trend: { name: 'Trend', w: 8, h: 9, desc: 'Time trend from a month column' },
+  daily: { name: 'Daily', w: 8, h: 9, desc: 'Day-wise bars and lines' },
+  period: { name: 'Period comparison', w: 8, h: 9, desc: 'Compare totals of several numeric columns' },
+  table: { name: 'Data table', w: 12, h: 12, desc: 'Any table with search, sort and paging' },
+  text: { name: 'Text / note', w: 6, h: 3, desc: 'Heading or commentary' },
 };
 let n = 0;
 export const newId = () => `w_${Date.now().toString(36)}${(n++).toString(36)}`;
@@ -30,18 +30,18 @@ export function makeCanvas({ ds, pt, config, matrices = [], dimCharts = [] }) {
   const items = [];
   const hasMain = config.measures?.actual || config.measures?.target;
   if (hasMain) {
-    [['actual', 10], ['ach', 10], ['ly', 10], ['l3m', 10], ['pacing', 8]].forEach(([k, w]) => {
+    [['actual', 5], ['ach', 5], ['ly', 5], ['l3m', 5], ['pacing', 4]].forEach(([k, w]) => {
       if ((k === 'ly' || k === 'l3m') && !config.measures[k] && k !== 'ly') return;
-      items.push(W('kpi', { kind: 'preset', preset: k }, { w, h: 8 }));
+      items.push(W('kpi', { kind: 'preset', preset: k }, { w, h: 4 }));
     });
   } else {
-    pt.cols.filter((c) => c.role === 'measure' && !c.ratio).slice(0, 5).forEach((c) => items.push(W('kpi', { kind: 'column', table: pt.id, col: c.key, agg: 'sum' }, { w: 10, h: 8 })));
+    pt.cols.filter((c) => c.role === 'measure' && !c.ratio).slice(0, 5).forEach((c) => items.push(W('kpi', { kind: 'column', table: pt.id, col: c.key, agg: 'sum' }, { w: 5, h: 4 })));
   }
   matrices.forEach((m) => items.push(W('matrix', { table: pt.id, dims: m.dims })));
   if (hasMain) items.push(W('target'));
   dimCharts.forEach((d) => items.push(W('dim', { table: d.table, dim: d.dim, type: d.type })));
   items.push(W('trend'), W('period'), W('daily'));
-  return { cols: COLS, rowHeight: 10, margin: 10, activePage: 'p1', locked: false, pages: [{ id: 'p1', name: 'Overview', widgets: pack(items) }] };
+  return { cols: COLS, rowHeight: 30, margin: 10, activePage: 'p1', locked: false, pages: [{ id: 'p1', name: 'Overview', widgets: pack(items) }] };
 }
 /** Table/column references a widget depends on (used to drop invalid widgets after a data change). */
 export function widgetRefs(w) {
@@ -58,11 +58,11 @@ export function widgetRefs(w) {
 
 /* ───── minimum sizes: the smallest grid footprint at which a widget still shows all of its content ───── */
 export const MIN_SIZE = {
-  kpi: { w: 8, h: 6 }, matrix: { w: 12, h: 12 }, target: { w: 12, h: 16 }, dim: { w: 10, h: 12 }, chart: { w: 10, h: 12 },
-  trend: { w: 10, h: 12 }, daily: { w: 10, h: 12 }, period: { w: 10, h: 12 }, table: { w: 12, h: 8 }, text: { w: 4, h: 2 },
+  kpi: { w: 4, h: 3 }, matrix: { w: 6, h: 6 }, target: { w: 6, h: 8 }, dim: { w: 5, h: 6 }, chart: { w: 5, h: 6 },
+  trend: { w: 5, h: 6 }, daily: { w: 5, h: 6 }, period: { w: 5, h: 6 }, table: { w: 6, h: 4 }, text: { w: 2, h: 1 },
 };
 export const TEXT_SIZES = { h1: 26, h2: 19, p: 14 };
-const units = (px, cv) => Math.ceil((px + (cv?.margin ?? 10)) / ((cv?.rowHeight ?? 10) + (cv?.margin ?? 10)));
+const units = (px, cv) => Math.ceil((px + (cv?.margin ?? 10)) / ((cv?.rowHeight ?? 30) + (cv?.margin ?? 10)));
 /** Minimum {w,h} in grid units for one widget, given its current options. */
 export function minSize(w, cv) {
   const c = w.cfg || {}; const base = { ...(MIN_SIZE[w.type] || { w: 2, h: 2 }) };
