@@ -66,6 +66,13 @@ interface DatasetState {
   workbookIds: Record<string, any>;
   editMode: boolean;
   selectedWidget: string | null;
+  /** Hierarchy-driven drill: stack of narrowed (table, col, value) levels. */
+  drillStack: { table: string; col: string; value: any; label: string; prev: any }[];
+  drilled: { table: string; col: string; value: any; label: string } | null;
+  drillDown: (table: string, col: string, value: any, label?: string) => void;
+  drillUp: () => void;
+  clearDrill: () => void;
+  getDrillDownOptions: (table: string, col: string) => { child: string; label: string }[];
   setEditMode: (editMode: boolean) => void;
   selectWidget: (id: string | null) => void;
   setUploadOpen: (uploadOpen: boolean) => void;
@@ -118,6 +125,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   uploadOpen: false, uploadBusy: false, uploadError: null, staged: null,
   views: [], viewsBusy: false, publicView: null, lockedFilters: {}, workbookIds: {},
   editMode: false, selectedWidget: null,
+  drillStack: [], drilled: null,
 
   setUploadOpen: (uploadOpen) => set({ uploadOpen, staged: null, uploadError: null }),
 
@@ -224,6 +232,43 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   clearFilter: (table, col) => get().setIn(table, col, []),
   clearAll: () => { set({ filters: structuredClone(get().lockedFilters) }); get().persistFilters(); },
   setFilters: (filters) => { set({ filters }); get().persistFilters(); },
+
+  /** Narrow the dataset to a hierarchy value and record the drill level. */
+  drillDown: (table, col, value, label = String(value)) => {
+    const s = get();
+    const stack = [...s.drillStack, { table, col, value, label, prev: s.filters[table]?.[col] ?? null }];
+    const f = { ...s.filters }; const tf = { ...(f[table] || {}) }; tf[col] = { kind: 'in', values: [value] };
+    f[table] = tf;
+    set({ filters: f, drillStack: stack, drilled: { table, col, value, label } });
+    get().persistFilters();
+  },
+  /** Pop the last drill level and restore its previous filter. */
+  drillUp: () => {
+    const s = get();
+    if (!s.drillStack.length) return;
+    const top = s.drillStack[s.drillStack.length - 1];
+    const stack = s.drillStack.slice(0, -1);
+    const f = { ...s.filters };
+    const tf = { ...(f[top.table] || {}) };
+    if (top.prev) tf[top.col] = top.prev; else delete tf[top.col];
+    if (Object.keys(tf).length) f[top.table] = tf; else delete f[top.table];
+    set({ filters: f, drillStack: stack, drilled: stack.length ? stack[stack.length - 1] : null });
+    get().persistFilters();
+  },
+  /** Clear every drill level and restore filters. */
+  clearDrill: () => {
+    const s = get();
+    if (!s.drillStack.length) return;
+    let f = { ...s.filters };
+    for (const d of s.drillStack) { const tf = { ...(f[d.table] || {}) }; if (d.prev) tf[d.col] = d.prev; else delete tf[d.col]; if (Object.keys(tf).length) f[d.table] = tf; else delete f[d.table]; }
+    set({ filters: f, drillStack: [], drilled: null });
+    get().persistFilters();
+  },
+  /** Hierarchies where `col` is a parent → the child columns available to drill into. */
+  getDrillDownOptions: (table, col) => {
+    const s = get();
+    return (s.config?.hierarchies || []).filter((h: any) => h.table === table && h.parent === col).map((h: any) => ({ child: h.child, label: h.child }));
+  },
 
   loadViews: async () => { set({ viewsBusy: true }); try { set({ views: await api.listViews(), viewsBusy: false }); } catch (e: any) { set({ viewsBusy: false }); notify(e.message); } },
   /** Persist one view (create or update). datasetPolicy defaults to 'latest' (spec P3-T1). No notify/loadViews here. */

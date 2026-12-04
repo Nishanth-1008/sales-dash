@@ -94,6 +94,41 @@ describe('views and the public viewer', () => {
     render(<ViewsView />); await waitFor(() => expect(screen.getByText('South')).toBeTruthy()); expect(screen.getByText(/Save current dashboard as view/)).toBeTruthy(); expect(screen.getByText('Published')).toBeTruthy();
   });
 });
+describe('drill', () => {
+  it('drillDown narrows filters to a hierarchy value and drillUp restores them', async () => {
+    await waitFor(() => expect(S().dataset).toBeTruthy(), { timeout: 60000 });
+    act(() => S().clearDrill());
+    const t = S().dataset.tables.find((x) => x.id === 'overall');
+    const col = t.cols.find((c) => c.key === 'TM');
+    const value = col.keys[0];
+    const before = S().filters.overall?.TM;
+    act(() => S().drillDown('overall', 'TM', value));
+    expect(S().filters.overall.TM.values).toEqual([value]);
+    expect(S().drilled).toEqual({ table: 'overall', col: 'TM', value, label: String(value) });
+    act(() => S().drillUp());
+    expect(S().filters.overall?.TM).toEqual(before);
+    expect(S().drilled).toBeNull();
+  });
+  it('clearDrill removes every drill level', async () => {
+    await waitFor(() => expect(S().dataset).toBeTruthy(), { timeout: 60000 });
+    act(() => S().clearDrill());
+    const t = S().dataset.tables.find((x) => x.id === 'overall');
+    const col = t.cols.find((c) => c.key === 'TM');
+    const value = col.keys[0];
+    const before = S().filters.overall?.TM;
+    act(() => S().drillDown('overall', 'TM', value));
+    act(() => S().clearDrill());
+    expect(S().filters.overall?.TM).toEqual(before);
+    expect(S().drillStack).toEqual([]);
+    expect(S().drilled).toBeNull();
+  });
+  it('getDrillDownOptions returns hierarchy children for a parent column', async () => {
+    await waitFor(() => expect(S().dataset).toBeTruthy(), { timeout: 60000 });
+    const opts = S().getDrillDownOptions('overall', 'TM');
+    expect(Array.isArray(opts)).toBe(true);
+    opts.forEach((o) => expect(o).toHaveProperty('child'));
+  });
+});
 describe('dark mode', () => {
   it('toggles the theme attribute and chart theme flag', () => {
     act(() => useSessionStore.getState().setThemeMode('dark')); expect(useSessionStore.getState().dark).toBe(true);

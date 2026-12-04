@@ -140,6 +140,8 @@ export function buildDefaultConfig(ds: any) {
     canvas: makeCanvas({ ds, pt, config: { measures }, matrices, dimCharts }),
     dedupe: Object.fromEntries(ds.tables.filter((t: any) => t.quality.duplicates).map((t: any) => [t.id, true])),
     roleOverrides: {},
+    calcColumns: [], valueAliases: {},
+    hierarchies: hier.map(([p, c]) => ({ parent: p.key, child: c.key, table: pt.id })),
   };
 }
 
@@ -180,12 +182,20 @@ export function metricForCol(config: any, col: string): string | undefined {
   return undefined;
 }
 
+/** Display a value using config.valueAliases[table][col][value], falling back to the raw value. */
+export function aliasValue(config: any, table: string, col: string, value: any): any {
+  const alias = config?.valueAliases?.[table]?.[col]?.[value != null ? String(value) : value];
+  return alias != null ? alias : value;
+}
+
 /* ───────── metric computation (single source of truth for all components) ───────── */
 /** Evaluate every metric from base measure values {target, actual, ly, l3m...} — used by KPIs, matrices and charts alike. */
 export function evalMetricSet(config: any, baseVals: any, baseErrors: any = {}) {
   const out: Record<string, any> = {}; const resolving = new Set<string>();
   const params = config.params || {};
   const defs = config.metrics || [];
+  const calcCols = config.calcColumns || [];
+  const calcById = new Map(calcCols.map((c: any) => [c.id, c]));
   const resolve = (id: string) => {
     if (id in out) return out[id];
     if (id in (config.measures || {})) {
@@ -193,6 +203,23 @@ export function evalMetricSet(config: any, baseVals: any, baseErrors: any = {}) 
       return (out[id] = v == null ? { value: null, error: baseErrors[id] || `No value for "${id}"` } : { value: v, error: null });
     }
     if (id in params) return (out[id] = { value: Number(params[id]), error: null });
+    const cdef: any = calcById.get(id);
+    if (cdef) {
+      if (resolving.has(id)) return (out[id] = { value: null, error: 'Circular formula' });
+      resolving.add(id);
+      let r: any;
+      try {
+        const ast = parseExpr(cdef.formula);
+        const value = evalAst(ast, (n: string) => {
+          const d = resolve(n);
+          if (d.error || d.value == null) throw new Error(n in (config.measures || {}) ? `missing measure "${n}" — map a column to it in Settings` : `depends on "${n}", which cannot be calculated`);
+          return d.value;
+        });
+        r = Number.isFinite(value) ? { value, error: null } : { value: null, error: 'Result is not a number' };
+      } catch (e) { r = { value: null, error: (e as Error).message }; }
+      resolving.delete(id);
+      return (out[id] = { ...r, def: cdef });
+    }
     const mdef = defs.find((x: any) => x.id === id);
     if (!mdef) return (out[id] = { value: null, error: `"${id}" is not defined` });
     if (resolving.has(id)) return (out[id] = { value: null, error: 'Circular formula' });
@@ -210,8 +237,9 @@ export function evalMetricSet(config: any, baseVals: any, baseErrors: any = {}) 
     resolving.delete(id);
     return (out[id] = { ...r, def: mdef });
   };
-  [...Object.keys(config.measures || {}), ...Object.keys(params), ...defs.map((m: any) => m.id)].forEach(resolve);
+  [...Object.keys(config.measures || {}), ...Object.keys(params), ...calcCols.map((c: any) => c.id), ...defs.map((m: any) => m.id)].forEach(resolve);
   defs.forEach((m: any) => { out[m.id] = { ...out[m.id], def: m }; });
+  calcCols.forEach((c: any) => { out[c.id] = { ...out[c.id], def: c }; });
   return out;
 }
 
