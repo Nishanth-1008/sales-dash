@@ -143,6 +143,43 @@ export function buildDefaultConfig(ds: any) {
   };
 }
 
+/* ───────── conditional formatting rules (spec 4.6) ───────── */
+/** Canonical comparison operators. Legacy UI symbols (>=, >, <, <=, ==) are normalized. */
+export type RuleOp = 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq' | 'between' | 'contains' | 'empty';
+export interface RuleThen { color?: string; fill?: string; bold?: boolean; icon?: string; dataBar?: boolean; }
+export interface Rule { metric: string; op: RuleOp; value: number | string; value2?: number | string; then?: RuleThen; }
+
+const LEGACY_OP: Record<string, RuleOp> = { '>=': 'gte', '>': 'gt', '<=': 'lte', '<': 'lt', '==': 'eq', '!=': 'neq' };
+export function normalizeOp(op: string): RuleOp { return LEGACY_OP[op] ?? (op as RuleOp); }
+
+function n(v: any) { return v == null ? NaN : Number(v); }
+/** First-match rule evaluation: true when the rule's condition holds for value. Pure. */
+export function evaluateRule(rule: Rule, value: any): boolean {
+  const op = normalizeOp(rule.op);
+  const v = n(value);
+  const a = n(rule.value);
+  const b = n(rule.value2 ?? rule.value);
+  switch (op) {
+    case 'gt': return !isNaN(v) && v > a;
+    case 'gte': return !isNaN(v) && v >= a;
+    case 'lt': return !isNaN(v) && v < a;
+    case 'lte': return !isNaN(v) && v <= a;
+    case 'eq': return !isNaN(v) && v === a;
+    case 'neq': return !isNaN(v) && v !== a;
+    case 'between': return !isNaN(v) && v >= Math.min(a, b) && v <= Math.max(a, b);
+    case 'contains': return value != null && String(value).toLowerCase().includes(String(rule.value ?? '').toLowerCase());
+    case 'empty': return value == null || value === '' || (typeof value === 'string' && value.trim() === '');
+    default: return false;
+  }
+}
+
+/** Reverse-lookup a metric id by its measure column, used to address chart cells by rule. */
+export function metricForCol(config: any, col: string): string | undefined {
+  const m = config.measures || {};
+  for (const id of Object.keys(m)) if (m[id] && m[id].col === col) return id;
+  return undefined;
+}
+
 /* ───────── metric computation (single source of truth for all components) ───────── */
 /** Evaluate every metric from base measure values {target, actual, ly, l3m...} — used by KPIs, matrices and charts alike. */
 export function evalMetricSet(config: any, baseVals: any, baseErrors: any = {}) {

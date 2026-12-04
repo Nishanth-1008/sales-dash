@@ -97,16 +97,21 @@ function Filters({ ds, config, setConfig }) {
       <button className="btn-secondary" onClick={() => { const v = document.getElementById('addFilter').value; if (!v) return; const a = avail.find((x) => `${x.table}::${x.col}` === v); setConfig({ filters: [...fs, { table: a.table, col: a.col, range: a.range }] }); }}>Add</button></div>
   </>;
 }
+const OPS = [
+  { value: 'gte', label: '≥' }, { value: 'gt', label: '>' }, { value: 'lte', label: '≤' }, { value: 'lt', label: '<' },
+  { value: 'eq', label: '=' }, { value: 'neq', label: '≠' }, { value: 'between', label: 'between' },
+  { value: 'contains', label: 'contains' }, { value: 'empty', label: 'is empty' },
+];
 function Rules({ config, setConfig }) {
   const rules = config.rules || []; const ids = [...config.metrics.map((m) => ({ id: m.id, label: m.label }))];
   const upd = (i, p) => setConfig({ rules: rules.map((r, j) => (j === i ? { ...r, ...p } : r)) });
   return <>
     <div className="panel-head"><h2>Conditional formatting</h2><span className="hint">Colour a metric's value when it meets a condition. No thresholds are assumed — you set them. Applies to KPI cards and matrix columns. The first matching rule wins.</span></div>
     {rules.map((r, i) => <div className="rules-row" key={i}><span>If</span><select value={r.metric} onChange={(e) => upd(i, { metric: e.target.value })}>{ids.map((m) => <option key={m.id} value={m.id}>{m.label}</option>)}</select>
-      <select value={r.op} onChange={(e) => upd(i, { op: e.target.value })}>{['>=', '>', '<', '<=', 'between'].map((o) => <option key={o}>{o}</option>)}</select>
-      <input type="number" value={r.value} onChange={(e) => upd(i, { value: +e.target.value })} />{r.op === 'between' && <><span>and</span><input type="number" value={r.value2 ?? r.value} onChange={(e) => upd(i, { value2: +e.target.value })} /></>}
-      <input type="color" value={r.color} onChange={(e) => upd(i, { color: e.target.value })} /><button className="chip-x" onClick={() => setConfig({ rules: rules.filter((_, j) => j !== i) })}>×</button></div>)}
-    <button className="btn-secondary" disabled={!ids.length} onClick={() => setConfig({ rules: [...rules, { metric: ids[0].id, op: '>=', value: 100, color: '#1a7f45' }] })}>+ Add rule</button>
+      <select value={r.op} onChange={(e) => upd(i, { op: e.target.value })}>{OPS.map((o) => <option key={o.value}>{o.label}</option>)}</select>
+      {r.op !== 'empty' && <><input type="number" value={r.value == null ? '' : r.value} onChange={(e) => upd(i, { value: e.target.value === '' ? null : +e.target.value })} />{r.op === 'between' && <><span>and</span><input type="number" value={r.value2 == null ? '' : r.value2} onChange={(e) => upd(i, { value2: e.target.value === '' ? null : +e.target.value })} /></>}</>}
+      <input type="color" value={r.color || '#1a7f45'} onChange={(e) => upd(i, { color: e.target.value })} /><button className="chip-x" onClick={() => setConfig({ rules: rules.filter((_, j) => j !== i) })}>×</button></div>)}
+    <button className="btn-secondary" disabled={!ids.length} onClick={() => setConfig({ rules: [...rules, { metric: ids[0].id, op: 'gte', value: 100, color: '#1a7f45' }] })}>+ Add rule</button>
     {!rules.length && <p className="hint">No rules yet. Example: Achievement % ≥ 100 → green; Growth % &lt; 0 → red.</p>}
   </>;
 }
