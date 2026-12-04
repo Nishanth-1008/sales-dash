@@ -245,8 +245,9 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     useSessionStore.getState().setMode('public');
     try {
       const view = previewId ? await api.getView(previewId) : await api.getPublic(slug!);
-      const buf = await api.workbook(view.workbookId); await tick();
-      const ds = makeDataset(buf, view.spec.fileName || 'workbook.xlsx', buf.byteLength);
+      // P3-T2: viewers download the projected snapshot (tables/columns the view uses), never the xlsx.
+      const projected = await api.getPublicData(slug!); await tick();
+      const ds = buildModel(projected);
       const { config: rc } = reconcileConfig(ds, view.spec.config); let config = applyRoles(ds, migrateConfigToV2(rc, ds));
       const opt = view.spec.options || {}; const kf = (f: any) => `${f.table}::${f.col}`;
       let pages = config.canvas.pages.filter((p: any) => !view.spec.pageIds?.length || view.spec.pageIds.includes(p.id)); if (!pages.length) pages = config.canvas.pages;
@@ -255,7 +256,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
       config = { ...config, filters: opt.filterIds ? config.filters.filter((f: any) => opt.filterIds.includes(kf(f))) : config.filters, canvas: clampCanvas({ ...config.canvas, pages, locked: true, activePage: pages.find((p: any) => p.id === config.canvas.activePage)?.id || pages[0].id }) };
       const mode = loadThemeMode('dash.themeMode.public') || opt.theme || 'system';
       useSessionStore.getState().setThemeMode(mode as ThemeMode);
-      set((s) => ({ dataset: ds, config, filters: defaults, lockedFilters, buffer: buf, publicView: view, loading: false, rev: s.rev + 1 }));
+      set((s) => ({ dataset: ds, config, filters: defaults, lockedFilters, publicView: view, loading: false, rev: s.rev + 1 }));
     } catch (e: any) { set({ error: e.message, loading: false }); }
   },
 

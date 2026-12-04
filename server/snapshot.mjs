@@ -23,17 +23,29 @@ export function projectSnapshotForView(parsedWorkbook, spec) {
   const pageIds = new Set(spec.pageIds || []);
   const pages = spec.config.canvas.pages.filter((p) => pageIds.size === 0 || pageIds.has(p.id));
   const usedTables = new Set();
+  const usedCols = new Map(); // tableId -> Set(colKey)
   const ptId = spec.config.primaryTable;
   if (ptId) usedTables.add(ptId);
-
+  const add = (t, c) => { if (t && c) { const s = usedCols.get(t) || new Set(); s.add(c); usedCols.set(t, s); usedTables.add(t); } };
+  // configured measure columns on the primary table
+  for (const m of Object.values(spec.config.measures || {})) if (m && m.table) { usedTables.add(m.table); add(m.table, m.col); }
   for (const p of pages) {
     for (const w of p.widgets || []) {
-      if (w.cfg?.table) usedTables.add(w.cfg.table);
+      const c = w.cfg || {};
+      if (c.table) usedTables.add(c.table);
+      [c.col, c.dim, c.x, c.split, c.y].forEach((k) => add(c.table, k));
+      (c.dims || []).forEach((k) => add(c.table, k));
+      (c.measures || []).forEach((m) => m && m.col && add(c.table, m.col));
+      (c.cols || []).forEach((k) => add(c.table, k));
     }
   }
-
-  return {
-    ...parsedWorkbook,
-    tables: (parsedWorkbook.tables || []).filter((t) => usedTables.has(t.id)),
-  };
+  const tables = (parsedWorkbook.tables || []).map((t) => {
+    if (!usedTables.has(t.id)) return null;
+    const keep = usedCols.get(t.id);
+    const cols = keep ? (t.cols || []).filter((c) => keep.has(c.key)) : (t.cols || []);
+    const keys = new Set((cols || []).map((c) => c.key));
+    const rows = (t.rows || []).map((r) => { const nr = {}; for (const k of keys) if (k in r) nr[k] = r[k]; return nr; });
+    return { ...t, cols, rows };
+  }).filter(Boolean);
+  return { ...parsedWorkbook, tables };
 }

@@ -12,6 +12,7 @@ const saved = []; const apiMock = vi.hoisted(() => ({ view: null }));
 vi.mock('../src/engine/api', () => ({ api: {
   latestSnapshot: async () => sthSnapshot,
   session: async () => ({ admin: true }), listViews: async () => [], getPublic: async () => apiMock.view, getView: async () => apiMock.view,
+  getPublicData: async () => sthSnapshot.parsed,
   workbook: async () => AB, uploadWorkbook: async () => ({ id: 'wb1' }),
   createView: async (b) => { const v = { id: 'v1', slug: 'south', updatedAt: Date.now(), createdAt: Date.now(), published: !!b.published, listed: true, workbookId: b.workbookId, name: b.name, description: '', spec: b.spec }; saved.push(v); apiMock.view = v; return v; },
   updateView: async () => ({}), deleteView: async () => ({}),

@@ -24,6 +24,7 @@ export const api = {
   logout: () => token.set(''),
   listPublic: () => call('/public/views'),
   getPublic: (slug: string) => call(`/public/views/${encodeURIComponent(slug)}`),
+  getPublicData: (slug: string) => call(`/public/views/${encodeURIComponent(slug)}/data`),
   listViews: () => call('/views'),
   getView: (id: string) => call(`/views/${id}`),
   createView: (b: any) => call('/views', { method: 'POST', body: b }),

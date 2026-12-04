@@ -139,6 +139,19 @@ export async function handleApi(req, res) {
       const r = rows[0];
       return r ? json(res, 200, rowToView(r)) : json(res, 404, { error: 'This view does not exist or is not published.' }), true;
     }
+    mm = p.match(/^\/api\/public\/views\/([^/]+)\/data$/);
+    if (mm && m === 'GET') {
+      const { rows } = await db.query('SELECT * FROM views WHERE slug = $1 AND published = 1', [decodeURIComponent(mm[1])]);
+      const view = rows[0];
+      if (!view) return json(res, 404, { error: 'This view does not exist or is not published.' }), true;
+      const spec = JSON.parse(view.spec || '{}');
+      let snapRow = (await db.query('SELECT snapshot FROM datasets WHERE workbook_id = $1 ORDER BY created_at DESC LIMIT 1', [spec.workbookId || view.workbook_id])).rows[0];
+      if (!snapRow) snapRow = (await db.query('SELECT snapshot FROM datasets ORDER BY created_at DESC LIMIT 1')).rows[0];
+      if (!snapRow) return json(res, 404, { error: 'No data available for this view.' }), true;
+      const parsed = decodeSnapshot(Buffer.from(snapRow.snapshot));
+      const projected = projectSnapshotForView(parsed, spec);
+      return json(res, 200, projected), true;
+    }
     mm = p.match(/^\/api\/workbooks\/([\w-]+)$/);
     if (mm && m === 'GET') {
       const ok = (await isAdmin(req)) || (await db.query('SELECT 1 FROM views WHERE workbook_id = $1 AND published = 1', [mm[1]])).rows.length > 0;
