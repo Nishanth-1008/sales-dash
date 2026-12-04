@@ -3,10 +3,11 @@ import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { getDb } from './db.mjs';
 import { uploadObject, downloadObject, WORKBOOKS_BUCKET, isStorageConfigured } from './storage.mjs';
 import { generateSalesInsights, isAiConfigured } from './ai.mjs';
+import { verifyToken, makeToken, signPassword, checkRateLimit, resetRateLimit, isAuthConfigured } from './auth.mjs';
+import { handleDatasets } from './routes/datasets.mjs';
+import { handleSchema } from './routes/schema.mjs';
 
 const PASSWORD = process.env.ADMIN_PASSWORD || '';
-const SECRET = crypto.randomBytes(32).toString('hex');
-const sign = () => crypto.createHmac('sha256', SECRET).update(PASSWORD).digest('hex');
 const MAX_BODY = 150 * 1024 * 1024;
 
 const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL || '';
@@ -31,9 +32,12 @@ const getActor = async (req) => {
       // fall through
     }
   }
+  if (t) {
+    const actor = verifyToken(t);
+    if (actor) return actor;
+  }
   if (!PASSWORD) return { admin: true, actorId: 'admin' };
-  const ok = t.length === sign().length && crypto.timingSafeEqual(Buffer.from(t), Buffer.from(sign()));
-  return { admin: ok, actorId: ok ? 'admin-password' : 'anonymous' };
+  return { admin: false, actorId: 'anonymous' };
 };
 
 const isAdmin = async (req) => (await getActor(req)).admin;
@@ -69,6 +73,11 @@ const uniqueSlug = async (db, base, selfId) => {
 export async function handleApi(req, res) {
   const url = new URL(req.url, 'http://x'); const p = url.pathname;
   if (!p.startsWith('/api/')) return false;
+  /* Delegate to route modules */
+  if (p.startsWith('/api/datasets') || p.startsWith('/api/schema')) {
+    const handled = await (p.startsWith('/api/datasets') ? handleDatasets(req, res) : handleSchema(req, res));
+    if (handled !== false) return handled;
+  }
   try {
     const db = await getDb(); const m = req.method;
     if (p === '/api/session' && m === 'GET') {
@@ -81,8 +90,14 @@ export async function handleApi(req, res) {
       }), true;
     }
     if (p === '/api/login' && m === 'POST') {
+      const ip = req.socket.remoteAddress || 'unknown';
+      if (!checkRateLimit(ip)) return json(res, 429, { error: 'Too many login attempts. Try again later.' }), true;
       const { password } = await readJson(req);
-      if (!PASSWORD || password === PASSWORD) return json(res, 200, { token: PASSWORD ? sign() : '' }), true;
+      if (!PASSWORD) { resetRateLimit(ip); return json(res, 200, { token: '' }), true; }
+      const expected = signPassword(PASSWORD);
+      const given = signPassword(password);
+      const ok = given.length === expected.length && crypto.timingSafeEqual(Buffer.from(given), Buffer.from(expected));
+      if (ok) { resetRateLimit(ip); const { token } = makeToken('admin-password'); return json(res, 200, { token }), true; }
       return json(res, 401, { error: 'Wrong password.' }), true;
     }
     /* public, read-only */
@@ -98,9 +113,9 @@ export async function handleApi(req, res) {
     }
     mm = p.match(/^\/api\/workbooks\/([\w-]+)$/);
     if (mm && m === 'GET') {
-      const ok = (await isAdmin(req)) || (await db.query('SELECT 1 FROM views WHERE workbook_id = $1 AND published = 1', [mm[1]])).rows.length > 0;
-      const r = ok ? (await db.query('SELECT name, data, storage_bucket, storage_key, content_type FROM workbooks WHERE id = $1', [mm[1]])).rows[0] : null;
-      if (!r) return json(res, 404, { error: 'Workbook not found.' }), true;
+      const actor = await getActor(req);
+      if (!actor.admin) return json(res, 401, { error: 'Admin sign-in required.' }), true;
+      const r = (await db.query('SELECT name, data, storage_bucket, storage_key, content_type FROM workbooks WHERE id = $1', [mm[1]])).rows[0];
       let fileBuf = r.data;
       if (r.storage_key && r.storage_bucket && isStorageConfigured()) {
         fileBuf = await downloadObject(r.storage_bucket, r.storage_key);
