@@ -4,9 +4,13 @@ import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { render, screen, waitFor, fireEvent, act, cleanup } from '@testing-library/react';
 
 vi.mock('echarts-for-react', () => ({ default: () => <div data-testid="chart" /> }));
+import { parseWorkbook } from '../src/engine/parse.js';
 const sth = fs.readFileSync('public/STH_Working.xlsb'); const AB = sth.buffer.slice(sth.byteOffset, sth.byteOffset + sth.byteLength);
+const sthParsed = parseWorkbook(new Uint8Array(AB), 'STH_Working.xlsb', AB.byteLength);
+const sthSnapshot = { datasetId: 'ds1', workbookId: 'wb1', businessDate: '2026-12-01', parsed: sthParsed };
 const saved = []; const apiMock = vi.hoisted(() => ({ view: null }));
 vi.mock('../src/engine/api', () => ({ api: {
+  latestSnapshot: async () => sthSnapshot,
   session: async () => ({ admin: true }), listViews: async () => [], getPublic: async () => apiMock.view, getView: async () => apiMock.view,
   workbook: async () => AB, uploadWorkbook: async () => ({ id: 'wb1' }),
   createView: async (b) => { const v = { id: 'v1', slug: 'south', updatedAt: Date.now(), createdAt: Date.now(), published: !!b.published, listed: true, workbookId: b.workbookId, name: b.name, description: '', spec: b.spec }; saved.push(v); apiMock.view = v; return v; },

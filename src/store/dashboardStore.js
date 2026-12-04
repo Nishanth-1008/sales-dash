@@ -46,6 +46,7 @@ export const useDashboardStore = create((set, get) => ({
   view: 'dashboard', explorerTable: null, explorerSearch: '',
   staged: null, uploadOpen: false, uploadBusy: false, uploadError: null,
   toast: null, buffer: null, source: null,
+  datasetId: null, workbookId: null, businessDate: null,
   mode: 'admin', views: [], viewsBusy: false, publicView: null, lockedFilters: {}, workbookIds: {},
   themeMode: loadThemeMode() || 'system', dark: false,
 
@@ -58,15 +59,16 @@ export const useDashboardStore = create((set, get) => ({
   init: async () => {
     set({ loading: true, error: null, loadingMsg: 'Loading workbook…' });
     try {
-      const stored = await loadFile();
-      let buffer, name, size;
-      if (stored) { buffer = stored.buffer; name = stored.name; size = buffer.byteLength; }
-      else {
-        const res = await fetch(DEFAULT_FILE); if (!res.ok) throw new Error(`Could not load the bundled workbook (HTTP ${res.status}). Upload a workbook to begin.`);
-        buffer = await res.arrayBuffer(); name = 'STH_Working.xlsb'; size = buffer.byteLength;
-      }
       await tick();
-      get().applyDataset(makeDataset(buffer, name, size), buffer);
+      const latest = await api.latestSnapshot();
+      if (!latest) {
+        set({ loading: false, error: 'No dataset uploaded yet. Upload a workbook to begin.' });
+        return;
+      }
+      const { parsed, datasetId, workbookId, businessDate } = latest;
+      const ds = buildModel(parsed);
+      get().applyDataset(ds, null);
+      set({ datasetId, workbookId, businessDate, source: 'server', loading: false, error: null });
     } catch (e) { set({ error: e.message, loading: false }); }
   },
   applyDataset: (ds, buffer) => {
@@ -79,10 +81,15 @@ export const useDashboardStore = create((set, get) => ({
     if (dropped.length) get().notify(`Layout kept from the previous setup. ${dropped.length} item(s) no longer match this workbook and were removed.`);
   },
   refresh: async () => {
-    const { buffer, dataset } = get(); if (!buffer) return;
     set({ loading: true, loadingMsg: 'Refreshing data…' }); await tick();
-    try { get().applyDataset(makeDataset(buffer, dataset.fileName, dataset.fileSize), buffer); get().notify('Data refreshed from the stored workbook.'); }
-    catch (e) { set({ loading: false, error: e.message }); }
+    try {
+      const latest = await api.latestSnapshot();
+      if (!latest) throw new Error('No dataset uploaded yet.');
+      const { parsed, datasetId, workbookId, businessDate } = latest;
+      get().applyDataset(buildModel(parsed), null);
+      set({ datasetId, workbookId, businessDate, source: 'server', loading: false, error: null });
+      get().notify('Data refreshed from the latest snapshot.');
+    } catch (e) { set({ loading: false, error: e.message }); }
   },
   stageUpload: async (file) => {
     set({ uploadBusy: true, uploadError: null, staged: null }); await tick();
@@ -143,11 +150,9 @@ export const useDashboardStore = create((set, get) => ({
   loadViews: async () => { set({ viewsBusy: true }); try { set({ views: await api.listViews(), viewsBusy: false }); } catch (e) { set({ viewsBusy: false }); get().notify(e.message); } },
   /** Create a view from the dashboard as it is now, or re-snapshot an existing one when meta.id is set. */
   saveViewFromCurrent: async (meta) => {
-    const { dataset, buffer, config, filters, workbookIds } = get(); if (!buffer) throw new Error('No workbook is loaded.');
-    const wkey = `${dataset.signature}:${buffer.byteLength}`;
-    let workbookId = workbookIds[wkey];
-    if (!workbookId) { workbookId = (await api.uploadWorkbook(buffer, dataset.fileName)).id; set((s) => ({ workbookIds: { ...s.workbookIds, [wkey]: workbookId } })); }
-    const spec = { v: 1, signature: dataset.signature, fileName: dataset.fileName, config, filters: meta.useCurrentFilters ? filters : {}, pageIds: meta.pageIds, options: meta.options };
+    const { dataset, config, filters, workbookId, datasetId, businessDate } = get();
+    if (!dataset || !workbookId) throw new Error('No dataset is loaded. Upload a workbook first.');
+    const spec = { v: 1, datasetId, workbookId, businessDate, config, filters: meta.useCurrentFilters ? filters : {}, pageIds: meta.pageIds, options: meta.options };
     const body = { name: meta.name, slug: meta.slug, description: meta.description, published: meta.published, listed: meta.listed, workbookId, spec };
     const v = meta.id ? await api.updateView(meta.id, body) : await api.createView(body);
     await get().loadViews(); get().notify(meta.id ? `Updated “${v.name}”.` : `Saved “${v.name}”.`); return v;

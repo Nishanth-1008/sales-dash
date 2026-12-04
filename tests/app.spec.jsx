@@ -1,14 +1,22 @@
 import React from 'react';
 import fs from 'fs';
 import * as XLSX from 'xlsx';
+import { parseWorkbook } from '../src/engine/parse.js';
 import { describe, it, expect, vi, beforeAll } from 'vitest';
 import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 
 const charts = [];
 vi.mock('echarts-for-react', () => ({ default: (p) => { charts.push(p); return <div data-testid="chart" />; } }));
 const sthBuf = fs.readFileSync('public/STH_Working.xlsb');
+const sthParsed = parseWorkbook(new Uint8Array(sthBuf), 'STH_Working.xlsb', sthBuf.byteLength);
+const sthSnapshot = { datasetId: 'ds1', workbookId: 'wb1', businessDate: '2026-12-01', parsed: sthParsed };
 beforeAll(() => {
-  globalThis.fetch = vi.fn(async () => ({ ok: true, arrayBuffer: async () => sthBuf.buffer.slice(sthBuf.byteOffset, sthBuf.byteOffset + sthBuf.byteLength) }));
+  globalThis.fetch = vi.fn(async (url) => {
+    if (String(url).includes('/api/datasets/latest/snapshot')) {
+      return { ok: true, status: 200, json: async () => sthSnapshot };
+    }
+    return { ok: true, arrayBuffer: async () => sthBuf.buffer.slice(sthBuf.byteOffset, sthBuf.byteOffset + sthBuf.byteLength) };
+  });
   File.prototype.arrayBuffer = File.prototype.arrayBuffer || function () { return new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsArrayBuffer(this); }); };
 });
 import App from '../src/App';

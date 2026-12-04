@@ -12,6 +12,12 @@ async function call(path, { method = 'GET', body, raw, headers = {}, binary } = 
   return binary ? res.arrayBuffer() : res.json();
 }
 export const api = {
+  latestSnapshot: async () => {
+    const res = await fetch('/api/datasets/latest/snapshot');
+    if (res.status === 404) return null;
+    if (!res.ok) { let msg = `Request failed (${res.status})`; try { msg = (await res.json()).error || msg; } catch {} throw new Error(msg); }
+    return res.json();
+  },
   session: () => call('/session'),
   login: async (password) => { const r = await call('/login', { method: 'POST', body: { password } }); token.set(r.token); return r; },
   logout: () => token.set(''),
