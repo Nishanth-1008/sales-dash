@@ -11,9 +11,15 @@ const sthBuf = fs.readFileSync('public/STH_Working.xlsb');
 const sthParsed = parseWorkbook(new Uint8Array(sthBuf), 'STH_Working.xlsb', sthBuf.byteLength);
 const sthSnapshot = { datasetId: 'ds1', workbookId: 'wb1', businessDate: '2026-12-01', parsed: sthParsed };
 beforeAll(() => {
-  globalThis.fetch = vi.fn(async (url) => {
-    if (String(url).includes('/api/datasets/latest/snapshot')) {
+  globalThis.fetch = vi.fn(async (url, opts) => {
+    const u = String(url);
+    const method = (opts && opts.method) || 'GET';
+    if (u.includes('/api/datasets/latest/snapshot')) {
       return { ok: true, status: 200, json: async () => sthSnapshot };
+    }
+    // POST /api/datasets — server persists workbook + gzip snapshot
+    if (u.includes('/api/datasets') && method === 'POST') {
+      return { ok: true, status: 200, json: async () => ({ ok: true, datasetId: 'ds-new', workbookId: 'wb-new', businessDate: '2026-12-04', report: { stats: { tables: [] } } }) };
     }
     return { ok: true, arrayBuffer: async () => sthBuf.buffer.slice(sthBuf.byteOffset, sthBuf.byteOffset + sthBuf.byteLength) };
   });

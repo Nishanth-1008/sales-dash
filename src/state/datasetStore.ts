@@ -176,28 +176,32 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   confirmUpload: async () => {
     const { staged } = get(); if (!staged || staged.report.errors.length) return;
     set({ loading: true, loadingMsg: 'Applying new dataset…', uploadOpen: false }); await tick();
-    await saveFile(staged.ds.fileName, staged.buffer);
-    get().applyDataset(staged.ds, staged.buffer);
-    set({ staged: null });
-    // P3-T1: every view pinned to dataset_policy 'latest' now serves the new dataset,
-    // so re-save each with the freshly uploaded workbook/spec. No admin "Update" needed.
     try {
-      const latestViews = (await api.listViews()).filter((v: any) => v.datasetPolicy === 'latest');
-      for (const v of latestViews) {
-        const spec = v.spec || {};
-        await get().writeView({
-          id: v.id, name: v.name, slug: v.slug, description: v.description,
-          published: v.published, listed: v.listed,
-          pageIds: spec.pageIds || [],
-          useCurrentFilters: !!Object.keys(spec.filters || {}).length,
-          options: spec.options || {},
-          datasetPolicy: 'latest',
-        });
-      }
-      await get().loadViews();
-      if (latestViews.length) notify(`Refreshed ${latestViews.length} view(s) tracking the latest dataset.`);
-    } catch (e: any) { notify(`Dataset loaded, but auto-refreshing latest views failed: ${e.message}`); }
-    notify(`Loaded ${staged.ds.fileName}. The previous dataset was fully replaced.`);
+      // Persist workbook + gzip snapshot to the server so it survives a refresh.
+      const { datasetId, workbookId, businessDate } = await api.createDataset(staged.buffer, staged.ds.fileName);
+      await saveFile(staged.ds.fileName, staged.buffer);
+      get().applyDataset(staged.ds, staged.buffer);
+      set((s) => ({ datasetId, workbookId, businessDate, source: 'server', staged: null, rev: s.rev + 1 }));
+      // P3-T1: every view pinned to dataset_policy 'latest' now serves the new dataset,
+      // so re-save each with the freshly uploaded workbook/spec. No admin "Update" needed.
+      try {
+        const latestViews = (await api.listViews()).filter((v: any) => v.datasetPolicy === 'latest');
+        for (const v of latestViews) {
+          const spec = v.spec || {};
+          await get().writeView({
+            id: v.id, name: v.name, slug: v.slug, description: v.description,
+            published: v.published, listed: v.listed,
+            pageIds: spec.pageIds || [],
+            useCurrentFilters: !!Object.keys(spec.filters || {}).length,
+            options: spec.options || {},
+            datasetPolicy: 'latest',
+          });
+        }
+        await get().loadViews();
+        if (latestViews.length) notify(`Refreshed ${latestViews.length} view(s) tracking the latest dataset.`);
+      } catch (e: any) { notify(`Dataset loaded, but auto-refreshing latest views failed: ${e.message}`); }
+      notify(`Loaded ${staged.ds.fileName}. The previous dataset was fully replaced.`);
+    } catch (e: any) { set({ loading: false, error: e.message, uploadBusy: false }); }
   },
   cancelUpload: () => set({ staged: null, uploadOpen: false, uploadError: null }),
   setEditMode: (editMode) => set({ editMode }),
