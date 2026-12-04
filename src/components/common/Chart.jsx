@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
-import * as echarts from 'echarts';
+import { registerTheme } from 'echarts/core';
 import { useDatasetStore } from '../../state/datasetStore';
 import { useSessionStore } from '../../state/sessionStore';
 import { DEFAULT_THEME } from '../../engine/calc';
@@ -8,7 +8,7 @@ import { lift } from '../../engine/theme';
 
 const TEXT = '#d5ddd9', MUTED = '#9aa6a0', GRID = '#2c3631';
 const axis = { axisLine: { lineStyle: { color: GRID } }, axisTick: { lineStyle: { color: GRID } }, axisLabel: { color: MUTED }, splitLine: { lineStyle: { color: GRID } }, nameTextStyle: { color: MUTED } };
-echarts.registerTheme('dash-dark', { backgroundColor: 'transparent', textStyle: { color: TEXT }, title: { textStyle: { color: TEXT } }, legend: { textStyle: { color: TEXT } }, categoryAxis: axis, valueAxis: axis, timeAxis: axis, logAxis: axis, tooltip: { backgroundColor: '#18211d', borderColor: GRID, textStyle: { color: TEXT } }, visualMap: { textStyle: { color: TEXT } } });
+registerTheme('dash-dark', { backgroundColor: 'transparent', textStyle: { color: TEXT }, title: { textStyle: { color: TEXT } }, legend: { textStyle: { color: TEXT } }, categoryAxis: axis, valueAxis: axis, timeAxis: axis, logAxis: axis, tooltip: { backgroundColor: '#18211d', borderColor: GRID, textStyle: { color: TEXT } }, visualMap: { textStyle: { color: TEXT } } });
 
 const MAP = { '#174c33': 'primary', '#c99a21': 'accent', '#7aa38d': 'secondary' };
 function themeize(o, t, dark) {
