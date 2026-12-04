@@ -4,7 +4,7 @@ import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import { Settings2, Copy, Trash2, GripVertical, Plus, Lock, Unlock, LayoutGrid, Pencil, X, Check } from 'lucide-react';
 import { useDatasetStore } from '../../state/datasetStore';
-import { WIDGET_TYPES, minSize } from '../../engine/canvas';
+import { WIDGET_TYPES, minSize, applyBreakpointOverrides, BREAKPOINTS } from '../../engine/canvas';
 import { compileStyle, migrateStyleToV2 } from '../../engine/style';
 import KpiWidget from '../panels/KpiWidget';
 import Matrix from '../panels/Matrix';
@@ -69,11 +69,22 @@ function AddMenu() {
 export default function Canvas({ readOnly = false }) {
   const { config, editMode: storeEdit, setEditMode, selectedWidget, selectWidget, setLayout, duplicateWidget, removeWidget, resetCanvas, patchCanvas, rev } = useDatasetStore();
   const editMode = storeEdit && !readOnly; const { width, containerRef, mounted } = useContainerWidth();
-  const cv = config.canvas; const page = cv.pages.find((p) => p.id === cv.activePage) || cv.pages[0];
+  const cv = config.canvas;
   const dia = useDialog();
-  const narrow = readOnly && mounted && width < 720; // phones: one widget per row, in reading order
-  const ordered = narrow ? [...page.widgets].sort((p, q) => p.pos.y - q.pos.y || p.pos.x - q.pos.x) : page.widgets;
-  const layout = ordered.map((w, n) => (narrow ? { i: w.id, x: 0, y: n * 100, w: 4, h: w.pos.h, minW: 4, minH: 1 } : { i: w.id, x: w.pos.x, y: w.pos.y, w: w.pos.w, h: w.pos.h, ...(() => { const m = minSize(w, cv); return { minW: m.w, minH: m.h }; })() }));
+  // Breakpoint derivation for read-only viewers (spec 4.7): phone 8-cols, tablet 24-cols,
+  // desktop 48-cols. Derived positions (not a stacked copy) come from derivePhone/deriveTablet
+  // via applyBreakpointOverrides, which also applies any explicit per-breakpoint overrides.
+  const bp = width < 720 ? 'phone' : width < 1100 ? 'tablet' : 'desktop';
+  const narrow = readOnly && mounted && bp !== 'desktop';
+
+  let work = cv;
+  if (readOnly && mounted && bp !== 'desktop') work = applyBreakpointOverrides(cv, bp);
+  const page = work.pages.find((p) => p.id === cv.activePage) || work.pages[0];
+  const cols = narrow ? BREAKPOINTS[bp] : cv.cols;
+  const layout = page.widgets.map((w) => {
+    const m = minSize(w, { cols, margin: cv.margin, rowHeight: cv.rowHeight });
+    return { i: w.id, x: w.pos.x, y: w.pos.y, w: w.pos.w, h: w.pos.h, minW: m.w, minH: m.h };
+  });
   const canMove = editMode && !cv.locked && !readOnly;
   return (
     <div className={`canvas-wrap ${editMode ? 'editing' : ''}`}>
@@ -90,7 +101,7 @@ export default function Canvas({ readOnly = false }) {
       {editMode && <div className="edit-hint">Drag a widget by its header and resize from the bottom-right corner. Click a widget to edit it on the right; text blocks can be typed into directly. Charts do not filter while editing. Widgets cannot shrink below the size that fits their content.</div>}
       <div ref={containerRef} className="canvas-grid">
         {mounted && (
-          <ReactGridLayout width={width} layout={layout} gridConfig={{ cols: narrow ? 4 : cv.cols, rowHeight: cv.rowHeight, margin: [cv.margin, cv.margin], containerPadding: [0, 0] }} dragConfig={{ enabled: canMove, handle: '.widget-drag' }} resizeConfig={{ enabled: canMove }} compactor={verticalCompactor} onLayoutChange={readOnly ? undefined : setLayout}>
+          <ReactGridLayout width={width} layout={layout} gridConfig={{ cols, rowHeight: cv.rowHeight, margin: [cv.margin, cv.margin], containerPadding: [0, 0] }} dragConfig={{ enabled: canMove, handle: '.widget-drag' }} resizeConfig={{ enabled: canMove }} compactor={verticalCompactor} onLayoutChange={readOnly ? undefined : setLayout}>
             {page.widgets.map((w) => {
               const R = RENDER[w.type]; if (!R) return <div key={w.id} />;
               return (

@@ -212,6 +212,8 @@ td input.bad{border-color:var(--danger);background:var(--danger-bg)}.table-wrap 
 .panel-flat .panel{box-shadow:none;border:1px solid var(--border)}
 .fl-row{display:flex;gap:6px;align-items:center;margin:3px 0}.fl-row input{font:13px var(--font);padding:4px 6px;border:1px solid var(--border);border-radius:6px}.fl-row code{min-width:140px}
 @media(max-width:1100px){.canvas-wrap.editing{margin-right:0}.wsettings{top:auto;height:55vh;width:100%}}
+@media(max-width:1099px){.canvas-grid{min-height:150px}}
+@media(max-width:719px){.canvas-wrap{margin-right:0;padding-right:0}.canvas-bar{flex-direction:column;align-items:stretch;gap:8px}.canvas-actions{margin-left:0;width:100%;justify-content:space-between;flex-wrap:wrap}.wcell .panel,.wcell .metric{font-size:12px}.panel-head h2{font-size:14px}}
 
 /* ═════ Design layer: theme variables, dark mode, widget styling, public viewer ═════ */
 :root{--font:'Plus Jakarta Sans',system-ui,-apple-system,'Segoe UI',sans-serif;color-scheme:light;
