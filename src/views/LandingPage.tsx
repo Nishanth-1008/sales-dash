@@ -147,7 +147,7 @@ export default function LandingPage() {
           <p style={{ color: 'var(--color-text-muted)', textAlign: 'center', marginBottom: 40, fontSize: 15 }}>
             {STACK_SECTION.intro}
           </p>
-          <div ref={sectionRef} className="story-section" style={{ position: 'relative' }}>
+          <div ref={sectionRef} className="story-section" style={{ position: 'relative', height: '70vh', minHeight: 500, width: '100%' }}>
             <Suspense fallback={<Fallback />}>
               {webglAvailable && fontsReady && sceneReady ? (
                 <div className="scene-container" style={{ width: '100%', height: '100%' }}>

@@ -10,7 +10,7 @@ export interface DashboardState {
 
 /** Dashboard navigation state (active view / data explorer). Data lives in datasetStore; session in sessionStore. */
 export const useDashboardStore = create<DashboardState>((set) => ({
-  view: 'dashboard',
+  view: 'landing',
   explorerTable: null,
   explorerSearch: '',
   setView: (view) => set({ view }),
