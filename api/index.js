@@ -1,4 +1,4 @@
-import { handleApi } from '../server/api.mjs';
+import { handleApi } from './bundle.mjs';
 
 export const config = {
   api: {
@@ -6,7 +6,7 @@ export const config = {
   },
 };
 
-export default async function handler(req: any, res: any) {
+export default async function handler(req, res) {
   try {
     const handled = await handleApi(req, res);
     if (!handled) {
@@ -14,7 +14,7 @@ export default async function handler(req: any, res: any) {
       res.setHeader('Content-Type', 'application/json');
       res.end(JSON.stringify({ error: 'API route not found.' }));
     }
-  } catch (err: any) {
+  } catch (err) {
     res.statusCode = 500;
     res.setHeader('Content-Type', 'application/json');
     res.end(JSON.stringify({ error: err?.message || String(err) }));
