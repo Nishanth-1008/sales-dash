@@ -19,16 +19,24 @@ const save = (k, v) => { if (!isPublic()) ls.set(k, v); };
 const drop = (k) => { if (!isPublic()) ls.del(k); };
 
 function applyRoles(ds, config) {
-  ds.tables.forEach((t) => { t.origName ??= t.name; t.name = config.tableLabels?.[t.id] || t.origName; t.detectedRole ??= t.modelRole; t.modelRole = config.tableRoles?.[t.id] || t.detectedRole; });
-  ds.tables.forEach((t) => t.cols.forEach((c) => {
-    c.role = config.roleOverrides?.[`${t.id}::${c.key}`] || c.detectedRole;
-    c.origLabel ??= c.label;
-    c.label = config.columnLabels?.[`${t.id}::${c.key}`] || c.origLabel;
+  // Clone tables and columns so the source dataset is never mutated (D7).
+  const tables = ds.tables.map((t) => ({
+    ...t,
+    origName: t.origName ?? t.name,
+    name: config.tableLabels?.[t.id] || t.name,
+    detectedRole: t.detectedRole ?? t.modelRole,
+    modelRole: config.tableRoles?.[t.id] || t.detectedRole,
+    cols: t.cols.map((c) => ({
+      ...c,
+      origLabel: c.origLabel ?? c.label,
+      role: config.roleOverrides?.[`${t.id}::${c.key}`] || c.detectedRole,
+      label: config.columnLabels?.[`${t.id}::${c.key}`] || c.origLabel,
+    })),
   }));
   setFmt(config.format);
   const measures = {};
-  for (const [id, m] of Object.entries(config.measures || {})) measures[id] = { ...m, label: ds.tables.find((t) => t.id === m.table)?.cols.find((c) => c.key === m.col)?.label || m.label };
-  return { ...config, measures };
+  for (const [id, m] of Object.entries(config.measures || {})) measures[id] = { ...m, label: tables.find((t) => t.id === m.table)?.cols.find((c) => c.key === m.col)?.label || m.label };
+  return { ...config, measures, tables };
 }
 function makeDataset(buffer, name, size) { return buildModel(parseWorkbook(new Uint8Array(buffer), name, size)); }
 function sanitizeFilters(ds, filters) {
@@ -72,8 +80,9 @@ export const useDashboardStore = create((set, get) => ({
   applyDataset: (ds, buffer) => {
     const saved = ls.get(`dash.config.${ds.signature}`, null) || ls.get('dash.config.last', null);
     const { config: rc, dropped } = reconcileConfig(ds, saved);
-    const config = applyRoles(ds, rc); config.canvas = clampCanvas(config.canvas);
-    save(`dash.config.${ds.signature}`, config); save('dash.config.last', config);
+    const config = applyRoles(ds, rc); ds.tables = config.tables; config.canvas = clampCanvas(config.canvas);
+    const { tables: _, ...cfg } = config;
+    save(`dash.config.${ds.signature}`, cfg); save('dash.config.last', cfg);
     const filters = sanitizeFilters(ds, ls.get(`dash.filters.${ds.signature}`, {}));
     set((s) => ({ dataset: ds, config, filters, buffer, loading: false, error: null, rev: s.rev + 1, explorerTable: ds.tables[0].id, explorerSearch: '', editMode: false, selectedWidget: null }));
     if (dropped.length) get().notify(`Layout kept from the previous setup. ${dropped.length} item(s) no longer match this workbook and were removed.`);
@@ -161,7 +170,7 @@ export const useDashboardStore = create((set, get) => ({
       const view = previewId ? await api.getView(previewId) : await api.getPublic(slug);
       const buf = await api.workbook(view.workbookId); await tick();
       const ds = makeDataset(buf, view.spec.fileName || 'workbook.xlsx', buf.byteLength);
-      const { config: rc } = reconcileConfig(ds, view.spec.config); let config = applyRoles(ds, rc);
+      const { config: rc } = reconcileConfig(ds, view.spec.config); let config = applyRoles(ds, rc); ds.tables = config.tables;
       const opt = view.spec.options || {}; const kf = (f) => `${f.table}::${f.col}`;
       let pages = config.canvas.pages.filter((p) => !view.spec.pageIds?.length || view.spec.pageIds.includes(p.id)); if (!pages.length) pages = config.canvas.pages;
       const defaults = sanitizeFilters(ds, view.spec.filters); const lockedFilters = {};
@@ -176,11 +185,14 @@ export const useDashboardStore = create((set, get) => ({
   setConfig: (patch) => {
     const { dataset } = get();
     const merged = { ...get().config, ...(typeof patch === 'function' ? patch(get().config) : patch) };
-    const config = applyRoles(dataset, merged);
-    save(`dash.config.${dataset.signature}`, config); save('dash.config.last', config);
-    set((s) => ({ config, rev: s.rev + 1 }));
+    const config = applyRoles(dataset, merged); dataset.tables = config.tables;
+    const prev = get().config;
+    const changed = JSON.stringify(config) !== JSON.stringify(prev);
+    const { tables: _, ...cfg } = config;
+    save(`dash.config.${dataset.signature}`, cfg); save('dash.config.last', cfg);
+    set((s) => ({ config, rev: changed ? s.rev + 1 : s.rev }));
   },
-  resetConfig: () => { const { dataset } = get(); drop(`dash.config.${dataset.signature}`); drop('dash.config.last'); const c = applyRoles(dataset, buildDefaultConfig(dataset)); set((s) => ({ config: c, rev: s.rev + 1 })); },
+  resetConfig: () => { const { dataset } = get(); drop(`dash.config.${dataset.signature}`); drop('dash.config.last'); const c = applyRoles(dataset, buildDefaultConfig(dataset)); dataset.tables = c.tables; set((s) => ({ config: c, rev: s.rev + 1 })); },
   resetDashboard: () => { const { dataset } = get(); drop(`dash.filters.${dataset.signature}`); get().resetConfig(); set({ filters: {} }); get().notify('Dashboard reset to auto-detected settings.'); },
 
   /* ───── canvas ───── */
