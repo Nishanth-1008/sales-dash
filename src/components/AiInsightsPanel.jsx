@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart3, X, Send, History, AlertCircle, ChevronDown, Plus } from 'lucide-react';
 import { useDashboardStore, useSelection, useMetrics } from '../store/dashboardStore';
+import { token } from '../engine/api';
 import { fmtNum, fmtPct } from '../engine/util';
 
 const TOPIC_CHIPS = [
@@ -26,7 +27,8 @@ export function AiInsightsContent({ fullPage = false }) {
   const [historyOpen, setHistoryOpen] = useState(false);
 
   useEffect(() => {
-    fetch('/api/ai/reports')
+    const t = token.get();
+    fetch('/api/ai/reports', { headers: t ? { Authorization: `Bearer ${t}` } : {} })
       .then((r) => (r.ok ? r.json() : []))
       .then((rows) => Array.isArray(rows) && setHistory(rows))
       .catch(() => {});
@@ -53,9 +55,13 @@ export function AiInsightsContent({ fullPage = false }) {
     setError('');
     setHistoryOpen(false);
     try {
+      const t = token.get();
       const res = await fetch('/api/ai/insights', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(t ? { Authorization: `Bearer ${t}` } : {}),
+        },
         body: JSON.stringify({
           question: prompt || undefined,
           advanced,

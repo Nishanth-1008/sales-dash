@@ -15,7 +15,10 @@ export default {
         return Response.json({ error: 'workbookId is required' }, { status: 400 });
       }
       if (!pool) {
-        pool = new Pool({ connectionString: process.env.DATABASE_URL, ssl: { rejectUnauthorized: false } });
+        pool = new Pool({
+          connectionString: process.env.DATABASE_URL,
+          ssl: process.env.PG_SSL_INSECURE === '1' ? { rejectUnauthorized: false } : { rejectUnauthorized: true },
+        });
       }
       const wb = await pool.query('SELECT id, name, size, storage_status FROM workbooks WHERE id = $1', [workbookId]);
       if (wb.rows.length === 0) {
