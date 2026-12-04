@@ -20,13 +20,14 @@ beforeAll(() => {
   File.prototype.arrayBuffer = File.prototype.arrayBuffer || function () { return new Promise((r) => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsArrayBuffer(this); }); };
 });
 import App from '../src/App';
-import { useDashboardStore } from '../src/store/dashboardStore';
+import { useDatasetStore } from '../src/state/datasetStore';
+import { useDashboardStore } from '../src/state/dashboardStore';
 import { computeSelection } from '../src/engine/query';
 import { defaultWidgetCfg } from '../src/components/canvas/Canvas';
 import { WIDGET_TYPES } from '../src/engine/canvas';
 import { fmtNum, setFmt } from '../src/engine/util';
 
-const S = () => useDashboardStore.getState();
+const S = () => useDatasetStore.getState();
 const errors = []; const origErr = console.error; console.error = (...a) => { errors.push(a.join(' ')); origErr(...a); };
 const sumSeries = (c) => c.option.series.reduce((s, x) => s + x.data.reduce((a, v) => a + ((typeof v === 'object' && v ? v.value : v) ?? 0), 0), 0);
 const lastChart = (f) => [...charts].reverse().find(f);
@@ -59,14 +60,14 @@ describe('STH dashboard', () => {
     act(() => S().clearAll());
   });
   it('explorer opens every table', async () => {
-    act(() => S().setView('explorer'));
-    for (const t of S().dataset.tables) { act(() => S().openExplorer(t.id)); await waitFor(() => expect(document.querySelector('.dt-head h2').textContent).toBe(t.name)); }
+    act(() => useDashboardStore.getState().setView('explorer'));
+    for (const t of S().dataset.tables) { act(() => useDashboardStore.getState().openExplorer(t.id)); await waitFor(() => expect(document.querySelector('.dt-head h2').textContent).toBe(t.name)); }
   });
   it('all settings tabs and views render', async () => {
-    for (const v of ['model', 'quality']) { act(() => S().setView(v)); await waitFor(() => expect(document.querySelector('.err-panel')).toBeNull()); }
-    act(() => S().setView('settings'));
+    for (const v of ['model', 'quality']) { act(() => useDashboardStore.getState().setView(v)); await waitFor(() => expect(document.querySelector('.err-panel')).toBeNull()); }
+    act(() => useDashboardStore.getState().setView('settings'));
     for (const name of ['General', 'Appearance', 'Numbers', 'Measures & metrics', 'Filters', 'Conditional formatting', 'Columns', 'Data & template']) { fireEvent.click(screen.getAllByText(name).find((e) => e.classList.contains('ptab'))); await waitFor(() => expect(document.querySelector('.err-panel')).toBeNull()); }
-    act(() => S().setView('dashboard'));
+    act(() => useDashboardStore.getState().setView('dashboard'));
   });
   it('canvas: every widget type renders; add / edit / duplicate / remove / pages / layout persist', async () => {
     act(() => S().setEditMode(true));

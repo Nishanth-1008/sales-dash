@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, Plus, Globe, FileClock } from 'lucide-react';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDatasetStore } from '../state/datasetStore';
+import { useSessionStore } from '../state/sessionStore';
 import { api } from '../engine/api';
 import { tableById } from '../engine/query';
 import { Dialog, useDialog } from '../ui/Dialog';
@@ -10,7 +11,7 @@ const slugOf = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace
 const fk = (f) => `${f.table}::${f.col}`;
 
 function Editor({ initial, onClose }) {
-  const { config, dataset: ds, filters, saveViewFromCurrent, notify } = useDashboardStore();
+  const { config, dataset: ds, filters, saveViewFromCurrent } = useDatasetStore(); const notify = useSessionStore((s) => s.notify);
   const pages = config.canvas.pages; const nFilters = Object.values(filters).reduce((n, f) => n + Object.keys(f).length, 0);
   const [f, setF] = useState(() => initial || { name: '', slug: '', description: '', pageIds: pages.map((p) => p.id), filterIds: config.filters.map(fk), useCurrentFilters: false, showFilterBar: true, showTitle: true, allowExport: false, theme: 'system', listed: true, published: false });
   const [busy, setBusy] = useState(false); const set = (p) => setF((x) => ({ ...x, ...p }));
@@ -46,7 +47,7 @@ function Editor({ initial, onClose }) {
 }
 
 export default function ViewsView() {
-  const { views, viewsBusy, loadViews, patchView, deleteView, notify, saveViewFromCurrent } = useDashboardStore();
+  const { views, viewsBusy, loadViews, patchView, deleteView, saveViewFromCurrent } = useDatasetStore(); const notify = useSessionStore((s) => s.notify);
   const [edit, setEdit] = useState(null);
   const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);

@@ -2,7 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { ChevronRight, ChevronDown } from 'lucide-react';
 import Panel from '../common/Panel';
 import MultiSelect from '../common/MultiSelect';
-import { useDashboardStore, useSelection, useMetrics } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection, useMetrics } from '../../state/datasetStore';
 import { groupSum, rowIdx, tableById } from '../../engine/query';
 import { evalMetricSet } from '../../engine/calc';
 import { measureCols, fmtMetric, fmtVal, ruleStyle, useWCfg } from './shared';
@@ -11,8 +11,8 @@ export function defaultMatrixCols(config) {
   return [...['target', 'ly', 'actual'].filter((i) => config.measures?.[i]), ...['ach', 'growth'].filter((m) => config.metrics.some((x) => x.id === m))];
 }
 export default function Matrix({ w }) {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), filters = useDashboardStore((s) => s.filters);
-  const toggle = useDashboardStore((s) => s.toggleValue);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), filters = useDatasetStore((s) => s.filters);
+  const toggle = useDatasetStore((s) => s.toggleValue);
   const t = tableById(ds, config.primaryTable);
   const [dims, setDims] = useWCfg(w, 'dims', []);
   const [colsCfg] = useWCfg(w, 'cols', null);

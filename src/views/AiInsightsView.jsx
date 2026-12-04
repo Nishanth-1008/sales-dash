@@ -2,10 +2,10 @@ import React from 'react';
 import { BarChart3 } from 'lucide-react';
 import FilterBar from '../components/explorer/FilterBar';
 import { AiInsightsContent } from '../components/AiInsightsPanel';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDatasetStore } from '../state/datasetStore';
 
 export default function AiInsightsView() {
-  const { config, dataset } = useDashboardStore();
+  const { config, dataset } = useDatasetStore();
   const days = config?.params;
   const dayLabel = days?.daysElapsed && days?.daysInMonth ? `Day ${days.daysElapsed} of ${days.daysInMonth}` : dataset?.fileName || 'Current View';
 

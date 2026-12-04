@@ -1,13 +1,13 @@
 import React, { useMemo } from 'react';
 import Chart from '../common/Chart';
 import Panel from '../common/Panel';
-import { useDashboardStore, useSelection } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection } from '../../state/datasetStore';
 import { groupAgg, rowIdx, tableById } from '../../engine/query';
 import { fmtNum } from '../../engine/util';
 
 export const CHART_TYPES = [['bar', 'Column'], ['hbar', 'Bar (horizontal)'], ['line', 'Line'], ['area', 'Area'], ['stacked', 'Stacked column'], ['pie', 'Pie'], ['donut', 'Donut']];
 export default function ChartWidget({ w }) {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), filters = useDashboardStore((s) => s.filters), toggle = useDashboardStore((s) => s.toggleValue);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), filters = useDatasetStore((s) => s.filters), toggle = useDatasetStore((s) => s.toggleValue);
   const cfg = w.cfg; const t = tableById(ds, cfg.table);
   const x = t?.cols.find((c) => c.key === cfg.x); const split = cfg.split ? t?.cols.find((c) => c.key === cfg.split) : null;
   const sel = useSelection(t && x ? { table: t.id, col: x.key } : undefined);
@@ -52,7 +52,7 @@ export default function ChartWidget({ w }) {
   const auto = t && x ? `${measures.map((m) => m.label || (m.col === '*' ? 'Rows' : t.cols.find((c) => c.key === m.col)?.label)).join(', ')} by ${x.label}` : 'Chart';
   if (!t || !x) return <Panel title="Chart" w={w}><div className="no-data">Choose a table and a category column in the widget settings.</div></Panel>;
   return (
-    <Panel title={auto} w={w} tableId={t.id} className="chart-panel" right={selected.length ? <button className="chip-x" onClick={() => useDashboardStore.getState().clearFilter(t.id, x.key)}>clear</button> : <span className="hint">click to filter</span>}>
+    <Panel title={auto} w={w} tableId={t.id} className="chart-panel" right={selected.length ? <button className="chip-x" onClick={() => useDatasetStore.getState().clearFilter(t.id, x.key)}>clear</button> : <span className="hint">click to filter</span>}>
       {!measures.length ? <div className="no-data">Add at least one measure.</div> : built?.cats.length ? <Chart option={option} onEvents={onEvents} /> : <div className="no-data">No data for the current filters</div>}
     </Panel>
   );

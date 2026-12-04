@@ -3,7 +3,7 @@ import { useReactTable, getCoreRowModel, getSortedRowModel, getFilteredRowModel,
 import { Download, Columns3, ArrowUp, ArrowDown, Search, X } from 'lucide-react';
 import { fmtCell, fmtNum, keyOf } from '../../engine/util';
 import { tableToAoA, downloadCSV, downloadXLSX } from '../../engine/exporters';
-import { useDashboardStore } from '../../store/dashboardStore';
+import { useDatasetStore } from '../../state/datasetStore';
 
 const FULL = { showSearch: true, showCount: true, showPager: true, showPageSize: true, showColumns: true, showExport: true, showFilterRow: true, stickyHeader: true, align: 'auto' };
 export const COL_FORMATS = [['', 'Automatic'], ['int', 'Whole number'], ['d1', '1 decimal'], ['d2', '2 decimals'], ['pct_ratio', 'Percent (0.25 → 25%)'], ['pct_plain', 'Percent (25 → 25%)'], ['text', 'Show as text']];
@@ -33,7 +33,7 @@ const numFilter = (row, id, v) => {
 };
 
 export default function DataTable({ table, rowIdx, initialSearch = '', exportName, colKeys, pageSize = 25, opts, colLabels }) {
-  const o = { ...FULL, ...(opts || {}) }; const colMeta = useDashboardStore((s) => s.config?.columnMeta) || {};
+  const o = { ...FULL, ...(opts || {}) }; const colMeta = useDatasetStore((s) => s.config?.columnMeta) || {};
   const meta = (c) => colMeta[`${table.id}::${c.key}`];
   const data = useMemo(() => rowIdx.map((i) => table.rows[i]), [table, rowIdx]);
   const columns = useMemo(() => table.cols.map((c) => ({

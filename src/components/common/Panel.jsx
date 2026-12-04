@@ -1,12 +1,13 @@
 import React from 'react';
-import { useDashboardStore } from '../../store/dashboardStore';
+import { useDatasetStore } from '../../state/datasetStore';
+import { useSessionStore } from '../../state/sessionStore';
 import { isConnected } from '../../engine/graph';
 
 export default function Panel({ title, w, children, className = '', right, tableId, style }) {
-  const config = useDashboardStore((s) => s.config);
-  const ds = useDashboardStore((s) => s.dataset);
-  const hasFilters = useDashboardStore((s) => Object.keys(s.filters).length > 0);
-  const pub = useDashboardStore((s) => s.mode === 'public');
+  const config = useDatasetStore((s) => s.config);
+  const ds = useDatasetStore((s) => s.dataset);
+  const hasFilters = useDatasetStore((s) => Object.keys(s.filters).length > 0);
+  const pub = useSessionStore((s) => s.mode === 'public');
   const independent = !pub && tableId && config && hasFilters && !isConnected(config.relationships, tableId, config.primaryTable);
   const tn = tableId && ds.tables.find((t) => t.id === tableId)?.name;
   return (

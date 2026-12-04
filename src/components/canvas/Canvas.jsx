@@ -3,7 +3,7 @@ import ReactGridLayout, { useContainerWidth, verticalCompactor } from 'react-gri
 import 'react-grid-layout/css/styles.css';
 import 'react-resizable/css/styles.css';
 import { Settings2, Copy, Trash2, GripVertical, Plus, Lock, Unlock, LayoutGrid, Pencil, X, Check } from 'lucide-react';
-import { useDashboardStore } from '../../store/dashboardStore';
+import { useDatasetStore } from '../../state/datasetStore';
 import { WIDGET_TYPES, minSize, widgetStyleVars } from '../../engine/canvas';
 import KpiWidget from '../panels/KpiWidget';
 import Matrix from '../panels/Matrix';
@@ -42,7 +42,7 @@ export function defaultWidgetCfg(type, ds, config) {
 }
 
 function PageTabs({ confirm, prompt }) {
-  const { config, editMode, setActivePage, addPage, renamePage, deletePage } = useDashboardStore();
+  const { config, editMode, setActivePage, addPage, renamePage, deletePage } = useDatasetStore();
   const { pages, activePage } = config.canvas;
   if (pages.length < 2 && !editMode) return null;
   return (
@@ -57,7 +57,7 @@ function PageTabs({ confirm, prompt }) {
 }
 
 function AddMenu() {
-  const [open, setOpen] = useState(false); const { dataset: ds, config, addWidget } = useDashboardStore();
+  const [open, setOpen] = useState(false); const { dataset: ds, config, addWidget } = useDatasetStore();
   return (
     <div className="ms"><button className="btn-primary sm-btn" onClick={() => setOpen(!open)}><Plus size={14} /> Add widget</button>
       {open && <div className="ms-pop wide add-pop">{Object.entries(WIDGET_TYPES).map(([type, t]) => <button key={type} className="search-hit" onClick={() => { addWidget(type, defaultWidgetCfg(type, ds, config)); setOpen(false); }}><b>{t.name}</b><small>{t.desc}</small></button>)}</div>}
@@ -66,7 +66,7 @@ function AddMenu() {
 }
 
 export default function Canvas({ readOnly = false }) {
-  const { config, editMode: storeEdit, setEditMode, selectedWidget, selectWidget, setLayout, duplicateWidget, removeWidget, resetCanvas, patchCanvas, rev } = useDashboardStore();
+  const { config, editMode: storeEdit, setEditMode, selectedWidget, selectWidget, setLayout, duplicateWidget, removeWidget, resetCanvas, patchCanvas, rev } = useDatasetStore();
   const editMode = storeEdit && !readOnly; const { width, containerRef, mounted } = useContainerWidth();
   const cv = config.canvas; const page = cv.pages.find((p) => p.id === cv.activePage) || cv.pages[0];
   const dia = useDialog();

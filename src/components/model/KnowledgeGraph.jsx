@@ -1,13 +1,17 @@
 import React, { useMemo, useState } from 'react';
 import Chart from '../common/Chart';
-import { useDashboardStore } from '../../store/dashboardStore';
+import { useDatasetStore } from '../../state/datasetStore';
+import { useDashboardStore } from '../../state/dashboardStore';
+import { useSessionStore } from '../../state/sessionStore';
 import { buildKnowledgeGraph, GRAPH_CATEGORIES } from '../../engine/graph';
 import { fmtNum } from '../../engine/util';
 
 const COLORS = ['#244f8f', '#c99a21', '#8a5fb5', '#2c7a4f', '#c0617a', '#6b7f7a'];
 const SIZE = { 0: 30, 1: 24, 2: 12, 3: 18, 4: 18, 5: 14 };
 export default function KnowledgeGraph() {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), dark = useDashboardStore((s) => s.dark), setConfig = useDashboardStore((s) => s.setConfig), setView = useDashboardStore((s) => s.setView), setActivePage = useDashboardStore((s) => s.setActivePage), selectWidget = useDashboardStore((s) => s.selectWidget), setEditMode = useDashboardStore((s) => s.setEditMode), openExplorer = useDashboardStore((s) => s.openExplorer);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), setConfig = useDatasetStore((s) => s.setConfig), setActivePage = useDatasetStore((s) => s.setActivePage), selectWidget = useDatasetStore((s) => s.selectWidget), setEditMode = useDatasetStore((s) => s.setEditMode);
+  const dark = useSessionStore((s) => s.dark);
+  const setView = useDashboardStore((s) => s.setView), openExplorer = useDashboardStore((s) => s.openExplorer);
   const [layers, setLayers] = useState({ columns: false, measures: true, widgets: false }); const [pick, setPick] = useState(null);
   const g = useMemo(() => buildKnowledgeGraph(ds, config, layers), [ds, config, layers]);
   const text = dark ? '#d5ddd9' : '#1d2a24';

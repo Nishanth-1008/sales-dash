@@ -12,7 +12,9 @@ import ViewsView from './views/ViewsView';
 import AiInsightsView from './views/AiInsightsView';
 import PublicApp, { Login } from './PublicApp';
 import { useAppearance } from './components/common/ThemeToggle';
-import { useDashboardStore } from './store/dashboardStore';
+import { useDatasetStore } from './state/datasetStore';
+import { useSessionStore } from './state/sessionStore';
+import { useDashboardStore } from './state/dashboardStore';
 import { api } from './engine/api';
 
 class Boundary extends React.Component {
@@ -27,12 +29,12 @@ const VIEWS = { dashboard: DashboardView, ai: AiInsightsView, explorer: Explorer
 export const parseRoute = (hash) => { const m = /^#\/(v|preview)\/([^/?#]+)/.exec(hash || ''); return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : { kind: 'admin' }; };
 
 function AdminApp() {
-  const { init, loading, loadingMsg, error, dataset, view, toast, setUploadOpen, rev } = useDashboardStore();
+  const { init, loading, loadingMsg, error, dataset, setUploadOpen, rev } = useDatasetStore(); const view = useDashboardStore((s) => s.view); const toast = useSessionStore((s) => s.toast);
   const [collapsed, setCollapsed] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   useEffect(() => { init(); }, [init]);
   useAppearance();
-  const theme = useDashboardStore((s) => s.config?.theme);
+  const theme = useDatasetStore((s) => s.config?.theme);
   if (error && !dataset) return <div className="center-screen"><div className="panel err-panel"><h2>Could not load data</h2><p>{error}</p><button className="btn-primary" onClick={() => setUploadOpen(true)}>Upload a workbook</button><UploadModal /></div></div>;
   if (!dataset) return <div className="center-screen"><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div>;
   const View = VIEWS[view] || DashboardView;

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import Chart from '../common/Chart';
 import Panel from '../common/Panel';
 import MultiSelect from '../common/MultiSelect';
-import { useDashboardStore, useSelection, useMetrics } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection, useMetrics } from '../../state/datasetStore';
 import { findDailyTable } from '../../engine/autochart';
 import { rowIdx } from '../../engine/query';
 import { fmtNum } from '../../engine/util';
@@ -10,7 +10,7 @@ import { useWCfg } from './shared';
 
 const isActual = (l) => /^(cy|current|actual)/i.test(l);
 export default function DailyPanel({ w }) {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), toggle = useDashboardStore((s) => s.toggleValue), filters = useDashboardStore((s) => s.filters);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), toggle = useDatasetStore((s) => s.toggleValue), filters = useDatasetStore((s) => s.filters);
   const [tbl] = useWCfg(w, 'table', ''); const [split, setSplit] = useWCfg(w, 'split', ''); const [chosen, setChosen] = useWCfg(w, 'series', null); const [showRR] = useWCfg(w, 'showRR', true);
   const info = useMemo(() => findDailyTable(ds, tbl), [ds, tbl]);
   const t = info?.table;

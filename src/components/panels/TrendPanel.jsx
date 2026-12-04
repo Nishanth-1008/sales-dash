@@ -2,14 +2,14 @@ import React, { useMemo, useState } from 'react';
 import Chart from '../common/Chart';
 import Panel from '../common/Panel';
 import MultiSelect from '../common/MultiSelect';
-import { useDashboardStore, useSelection } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection } from '../../state/datasetStore';
 import { findTrendTable } from '../../engine/autochart';
 import { useWCfg } from './shared';
 import { rowIdx } from '../../engine/query';
 import { fmtNum } from '../../engine/util';
 
 export default function TrendPanel({ w }) {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), setIn = useDashboardStore((s) => s.setIn);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), setIn = useDatasetStore((s) => s.setIn);
   const [tbl, setTbl] = useWCfg(w, 'table', ''); const [mk, setMk] = useWCfg(w, 'measure', '');
   const info = useMemo(() => findTrendTable(ds, tbl, mk), [ds, tbl, mk]);
   const [win, setWin] = useWCfg(w, 'win', '13'); const [split, setSplit] = useWCfg(w, 'split', ''); const [mode, setMode] = useWCfg(w, 'mode', 'sequence'); const [style] = useWCfg(w, 'style', 'line');

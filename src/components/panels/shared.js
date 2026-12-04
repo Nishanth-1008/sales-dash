@@ -1,6 +1,6 @@
 import { fmtNum, fmtPct } from '../../engine/util';
 import { tableById } from '../../engine/query';
-import { useDashboardStore } from '../../store/dashboardStore';
+import { useDatasetStore } from '../../state/datasetStore';
 
 export function fmtMetric(m, config) {
   if (!m || m.error || m.value == null) return 'N/A';
@@ -18,7 +18,7 @@ export function measureCols(config, t) {
 
 /** Persisted per-widget option: [value, setValue]. */
 export function useWCfg(w, key, def) {
-  const upd = useDashboardStore((s) => s.updateWidgetCfg);
+  const upd = useDatasetStore((s) => s.updateWidgetCfg);
   const v = w?.cfg?.[key];
   return [v === undefined ? def : v, (x) => w && upd(w.id, { [key]: x })];
 }

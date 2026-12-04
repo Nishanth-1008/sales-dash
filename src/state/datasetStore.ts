@@ -1,0 +1,282 @@
+import { create } from 'zustand';
+import { useMemo } from 'react';
+import { parseWorkbook } from '../engine/parse';
+import { buildModel } from '../engine/model';
+import { buildDefaultConfig, computeMetrics, reconcileConfig } from '../engine/calc';
+import { WIDGET_TYPES, newId, clampCanvas, clampWidget } from '../engine/canvas';
+import { api } from '../engine/api';
+import { ls, clearFile, saveFile } from '../engine/storage';
+import { setFmt } from '../engine/util';
+import { useSessionStore } from './sessionStore';
+import { loadThemeMode, type ThemeMode } from '../engine/theme';
+import { computeSelection } from '../engine/query';
+import { buildReport } from '../engine/report';
+
+const tick = () => new Promise((r) => setTimeout(r, 30));
+const notify = (msg: string) => useSessionStore.getState().notify(msg);
+const isPublic = () => useSessionStore.getState().mode === 'public';
+const save = (k: string, v: any) => { if (!isPublic()) ls.set(k, v); };
+const drop = (k: string) => { if (!isPublic()) ls.del(k); };
+
+function applyRoles(ds: any, config: any) {
+  ds.tables.forEach((t: any) => { t.origName ??= t.name; t.name = config.tableLabels?.[t.id] || t.origName; t.detectedRole ??= t.modelRole; t.modelRole = config.tableRoles?.[t.id] || t.detectedRole; });
+  ds.tables.forEach((t: any) => t.cols.forEach((c: any) => {
+    c.role = config.roleOverrides?.[`${t.id}::${c.key}`] || c.detectedRole;
+    c.origLabel ??= c.label;
+    c.label = config.columnLabels?.[`${t.id}::${c.key}`] || c.origLabel;
+  }));
+  const measures: Record<string, any> = {};
+  for (const [id, m] of Object.entries(config.measures || {}) as [string, any][]) measures[id] = { ...m, label: ds.tables.find((t: any) => t.id === m.table)?.cols.find((c: any) => c.key === m.col)?.label || m.label };
+  setFmt(config.format);
+  return { ...config, measures };
+}
+function makeDataset(buffer: any, name: string, size: number) { return buildModel(parseWorkbook(new Uint8Array(buffer), name, size)); }
+function sanitizeFilters(ds: any, filters: any) {
+  const out: Record<string, any> = {};
+  for (const [tid, fs] of Object.entries(filters || {})) {
+    const t = ds.tables.find((x: any) => x.id === tid); if (!t) continue;
+    for (const [k, f] of Object.entries(fs as any)) if (t.cols.some((c: any) => c.key === k)) (out[tid] ||= {})[k] = f;
+  }
+  return out;
+}
+
+interface DatasetState {
+  dataset: any;
+  config: any;
+  filters: Record<string, any>;
+  rev: number;
+  loading: boolean;
+  loadingMsg: string;
+  error: string | null;
+  datasetId: any;
+  workbookId: any;
+  businessDate: any;
+  source: string | null;
+  buffer: any;
+  uploadOpen: boolean;
+  uploadBusy: boolean;
+  uploadError: string | null;
+  staged: any;
+  views: any[];
+  viewsBusy: boolean;
+  publicView: any | null;
+  lockedFilters: Record<string, any>;
+  workbookIds: Record<string, any>;
+  editMode: boolean;
+  selectedWidget: string | null;
+  setEditMode: (editMode: boolean) => void;
+  selectWidget: (id: string | null) => void;
+  setUploadOpen: (uploadOpen: boolean) => void;
+  init: () => Promise<void>;
+  applyDataset: (ds: any, buffer: any) => void;
+  refresh: () => Promise<void>;
+  stageUpload: (file: File) => Promise<void>;
+  confirmUpload: () => Promise<void>;
+  cancelUpload: () => void;
+  useDefaultWorkbook: () => Promise<void>;
+  persistFilters: () => void;
+  setIn: (table: string, col: string, values: any[]) => void;
+  toggleValue: (table: string, col: string, value: any, additive?: boolean) => void;
+  setRange: (table: string, col: string, from: any, to: any) => void;
+  clearFilter: (table: string, col: string) => void;
+  clearAll: () => void;
+  setFilters: (filters: Record<string, any>) => void;
+  loadViews: () => Promise<void>;
+  saveViewFromCurrent: (meta: any) => Promise<any>;
+  patchView: (id: string, patch: any) => Promise<void>;
+  deleteView: (id: string) => Promise<void>;
+  loadPublic: (opts: { slug?: string; previewId?: string }) => Promise<void>;
+  setConfig: (patch: any) => void;
+  resetConfig: () => void;
+  resetDashboard: () => void;
+  page: () => any;
+  patchCanvas: (fn: (cv: any) => any) => void;
+  patchPage: (fn: (p: any) => any) => void;
+  setActivePage: (id: string) => void;
+  addPage: (name?: string) => void;
+  renamePage: (id: string, name: string) => void;
+  deletePage: (id: string) => void;
+  addWidget: (type: string, cfg?: any, title?: string) => string;
+  updateWidget: (id: string, patch: any) => void;
+  updateWidgetCfg: (id: string, cfg: any) => void;
+  removeWidget: (id: string) => void;
+  duplicateWidget: (id: string) => void;
+  setLayout: (layout: any[]) => void;
+  resetCanvas: () => void;
+  importConfig: (cfg: any) => void;
+}
+
+/** Dataset lifecycle, config, filters, canvas and upload UI. Depends on sessionStore only (mode/notify/theme). */
+export const useDatasetStore = create<DatasetState>((set, get) => ({
+  dataset: null, config: null, filters: {}, rev: 0,
+  loading: true, loadingMsg: 'Loading workbook…', error: null,
+  datasetId: null, workbookId: null, businessDate: null,
+  source: null, buffer: null,
+  uploadOpen: false, uploadBusy: false, uploadError: null, staged: null,
+  views: [], viewsBusy: false, publicView: null, lockedFilters: {}, workbookIds: {},
+  editMode: false, selectedWidget: null,
+
+  setUploadOpen: (uploadOpen) => set({ uploadOpen, staged: null, uploadError: null }),
+
+  init: async () => {
+    set({ loading: true, error: null, loadingMsg: 'Loading workbook…' });
+    try {
+      await tick();
+      const latest = await api.latestSnapshot();
+      if (!latest) {
+        set({ loading: false, error: 'No dataset uploaded yet. Upload a workbook to begin.' });
+        return;
+      }
+      const { parsed, datasetId, workbookId, businessDate } = latest;
+      const ds = buildModel(parsed);
+      get().applyDataset(ds, null);
+      set({ datasetId, workbookId, businessDate, source: 'server', loading: false, error: null });
+    } catch (e: any) { set({ error: e.message, loading: false }); }
+  },
+  applyDataset: (ds, buffer) => {
+    const saved = ls.get(`dash.config.${ds.signature}`, null) || ls.get('dash.config.last', null);
+    const { config: rc, dropped } = reconcileConfig(ds, saved);
+    const config = applyRoles(ds, rc); config.canvas = clampCanvas(config.canvas);
+    save(`dash.config.${ds.signature}`, config); save('dash.config.last', config);
+    const filters = sanitizeFilters(ds, ls.get(`dash.filters.${ds.signature}`, {}));
+    set((s) => ({ dataset: ds, config, filters, buffer, loading: false, error: null, rev: s.rev + 1, editMode: false, selectedWidget: null }));
+    if (dropped.length) notify(`Layout kept from the previous setup. ${dropped.length} item(s) no longer match this workbook and were removed.`);
+  },
+  refresh: async () => {
+    set({ loading: true, loadingMsg: 'Refreshing data…' }); await tick();
+    try {
+      const latest = await api.latestSnapshot();
+      if (!latest) throw new Error('No dataset uploaded yet.');
+      const { parsed, datasetId, workbookId, businessDate } = latest;
+      get().applyDataset(buildModel(parsed), null);
+      set({ datasetId, workbookId, businessDate, source: 'server', loading: false, error: null });
+      notify('Data refreshed from the latest snapshot.');
+    } catch (e: any) { set({ loading: false, error: e.message }); }
+  },
+  stageUpload: async (file) => {
+    set({ uploadBusy: true, uploadError: null }); await tick();
+    try {
+      const buffer = await file.arrayBuffer();
+      const ds = makeDataset(buffer, file.name, file.size);
+      const report = buildReport(ds, get().dataset);
+      set({ staged: { ds, buffer, report }, uploadBusy: false });
+    } catch (e: any) { set({ uploadError: e.message, uploadBusy: false }); }
+  },
+  confirmUpload: async () => {
+    const { staged } = get(); if (!staged || staged.report.errors.length) return;
+    set({ loading: true, loadingMsg: 'Applying new dataset…', uploadOpen: false }); await tick();
+    await saveFile(staged.ds.fileName, staged.buffer);
+    get().applyDataset(staged.ds, staged.buffer);
+    set({ staged: null });
+    notify(`Loaded ${staged.ds.fileName}. The previous dataset was fully replaced.`);
+  },
+  cancelUpload: () => set({ staged: null, uploadOpen: false, uploadError: null }),
+  setEditMode: (editMode) => set({ editMode }),
+  selectWidget: (id) => set({ selectedWidget: id }),
+  useDefaultWorkbook: async () => { await clearFile(); await get().init(); notify('Restored the bundled workbook.'); },
+
+  persistFilters: () => { const { dataset, filters } = get(); if (dataset) save(`dash.filters.${dataset.signature}`, filters); },
+  setIn: (table, col, values) => {
+    if (get().lockedFilters[table]?.[col]) return;
+    set((s) => {
+      const f = { ...s.filters }; const tf = { ...(f[table] || {}) };
+      if (!values.length) delete tf[col]; else tf[col] = { kind: 'in', values };
+      if (Object.keys(tf).length) f[table] = tf; else delete f[table];
+      return { filters: f };
+    }); get().persistFilters();
+  },
+  toggleValue: (table, col, value, additive = false) => {
+    const cur = get().filters[table]?.[col]?.values || []; let next;
+    if (additive) next = cur.includes(value) ? cur.filter((v: any) => v !== value) : [...cur, value];
+    else next = cur.length === 1 && cur[0] === value ? [] : [value];
+    get().setIn(table, col, next);
+  },
+  setRange: (table, col, from, to) => {
+    if (get().lockedFilters[table]?.[col]) return;
+    set((s) => {
+      const f = { ...s.filters }; const tf = { ...(f[table] || {}) };
+      if (from == null && to == null) delete tf[col]; else tf[col] = { kind: 'range', from, to };
+      if (Object.keys(tf).length) f[table] = tf; else delete f[table];
+      return { filters: f };
+    }); get().persistFilters();
+  },
+  clearFilter: (table, col) => get().setIn(table, col, []),
+  clearAll: () => { set({ filters: structuredClone(get().lockedFilters) }); get().persistFilters(); },
+  setFilters: (filters) => { set({ filters }); get().persistFilters(); },
+
+  loadViews: async () => { set({ viewsBusy: true }); try { set({ views: await api.listViews(), viewsBusy: false }); } catch (e: any) { set({ viewsBusy: false }); notify(e.message); } },
+  saveViewFromCurrent: async (meta) => {
+    const { dataset, config, filters, workbookId, datasetId, businessDate } = get();
+    if (!dataset || !workbookId) throw new Error('No dataset is loaded. Upload a workbook first.');
+    const spec = { v: 1, datasetId, workbookId, businessDate, config, filters: meta.useCurrentFilters ? filters : {}, pageIds: meta.pageIds, options: meta.options };
+    const body = { name: meta.name, slug: meta.slug, description: meta.description, published: meta.published, listed: meta.listed, workbookId, spec };
+    const v = meta.id ? await api.updateView(meta.id, body) : await api.createView(body);
+    await get().loadViews(); notify(meta.id ? `Updated “${v.name}”.` : `Saved “${v.name}”.`); return v;
+  },
+  patchView: async (id, patch) => { try { await api.updateView(id, patch); await get().loadViews(); } catch (e: any) { notify(e.message); } },
+  deleteView: async (id) => { try { await api.deleteView(id); await get().loadViews(); } catch (e: any) { notify(e.message); } },
+  loadPublic: async ({ slug, previewId }) => {
+    useSessionStore.getState().setMode('public');
+    try {
+      const view = previewId ? await api.getView(previewId) : await api.getPublic(slug!);
+      const buf = await api.workbook(view.workbookId); await tick();
+      const ds = makeDataset(buf, view.spec.fileName || 'workbook.xlsx', buf.byteLength);
+      const { config: rc } = reconcileConfig(ds, view.spec.config); let config = applyRoles(ds, rc);
+      const opt = view.spec.options || {}; const kf = (f: any) => `${f.table}::${f.col}`;
+      let pages = config.canvas.pages.filter((p: any) => !view.spec.pageIds?.length || view.spec.pageIds.includes(p.id)); if (!pages.length) pages = config.canvas.pages;
+      const defaults = sanitizeFilters(ds, view.spec.filters); const lockedFilters: Record<string, any> = {};
+      if (opt.filterIds) for (const [t, fs] of Object.entries(defaults)) for (const [c, f] of Object.entries(fs)) if (!opt.filterIds.includes(`${t}::${c}`)) (lockedFilters[t] ||= {})[c] = f;
+      config = { ...config, filters: opt.filterIds ? config.filters.filter((f: any) => opt.filterIds.includes(kf(f))) : config.filters, canvas: clampCanvas({ ...config.canvas, pages, locked: true, activePage: pages.find((p: any) => p.id === config.canvas.activePage)?.id || pages[0].id }) };
+      const mode = loadThemeMode('dash.themeMode.public') || opt.theme || 'system';
+      useSessionStore.getState().setThemeMode(mode as ThemeMode);
+      set((s) => ({ dataset: ds, config, filters: defaults, lockedFilters, buffer: buf, publicView: view, loading: false, rev: s.rev + 1 }));
+    } catch (e: any) { set({ error: e.message, loading: false }); }
+  },
+
+  setConfig: (patch) => {
+    const { dataset } = get();
+    const merged = { ...get().config, ...(typeof patch === 'function' ? patch(get().config) : patch) };
+    const config = applyRoles(dataset, merged);
+    save(`dash.config.${dataset.signature}`, config); save('dash.config.last', config);
+    set((s) => ({ config, rev: s.rev + 1 }));
+  },
+  resetConfig: () => { const { dataset } = get(); drop(`dash.config.${dataset.signature}`); drop('dash.config.last'); const c = applyRoles(dataset, buildDefaultConfig(dataset)); set((s) => ({ config: c, rev: s.rev + 1 })); },
+  resetDashboard: () => { const { dataset } = get(); drop(`dash.filters.${dataset.signature}`); get().resetConfig(); set({ filters: {} }); notify('Dashboard reset to auto-detected settings.'); },
+
+  page: () => { const c = get().config.canvas; return c.pages.find((p: any) => p.id === c.activePage) || c.pages[0]; },
+  patchCanvas: (fn) => get().setConfig((c: any) => ({ canvas: fn(c.canvas) })),
+  patchPage: (fn) => get().patchCanvas((cv: any) => { const id = cv.pages.find((p: any) => p.id === cv.activePage)?.id || cv.pages[0].id; return { ...cv, pages: cv.pages.map((p: any) => (p.id === id ? fn(p) : p)) }; }),
+  setActivePage: (id) => get().patchCanvas((cv: any) => ({ ...cv, activePage: id })),
+  addPage: (name) => { const id = `p${Date.now().toString(36)}`; get().patchCanvas((cv: any) => ({ ...cv, activePage: id, pages: [...cv.pages, { id, name: name || `Page ${cv.pages.length + 1}`, widgets: [] }] })); },
+  renamePage: (id, name) => get().patchCanvas((cv: any) => ({ ...cv, pages: cv.pages.map((p: any) => (p.id === id ? { ...p, name } : p)) })),
+  deletePage: (id) => get().patchCanvas((cv: any) => { if (cv.pages.length < 2) return cv; const pages = cv.pages.filter((p: any) => p.id !== id); return { ...cv, pages, activePage: cv.activePage === id ? pages[0].id : cv.activePage }; }),
+  addWidget: (type, cfg = {}, title = '') => {
+    const id = newId(); const t = WIDGET_TYPES[type]; const cv = get().config.canvas;
+    get().patchPage((p: any) => ({ ...p, widgets: [...p.widgets, clampWidget({ id, type, title, cfg, pos: { x: 0, y: p.widgets.reduce((m: number, w: any) => Math.max(m, w.pos.y + w.pos.h), 0), w: t.w, h: t.h } }, cv)] }));
+    set({ selectedWidget: id, editMode: true }); return id;
+  },
+  updateWidget: (id, patch) => { const cv = get().config.canvas; get().patchPage((p: any) => ({ ...p, widgets: p.widgets.map((w: any) => (w.id === id ? clampWidget({ ...w, ...patch, cfg: patch.cfg ? { ...w.cfg, ...patch.cfg } : w.cfg, style: patch.style ? { ...(w.style || {}), ...patch.style } : w.style }, cv) : w)) })); },
+  updateWidgetCfg: (id, cfg) => get().updateWidget(id, { cfg }),
+  removeWidget: (id) => { get().patchPage((p: any) => ({ ...p, widgets: p.widgets.filter((w: any) => w.id !== id) })); set({ selectedWidget: null }); },
+  duplicateWidget: (id) => { const nid = newId(); get().patchPage((p: any) => { const w = p.widgets.find((x: any) => x.id === id); if (!w) return p; return { ...p, widgets: [...p.widgets, { ...w, id: nid, cfg: { ...w.cfg }, pos: { ...w.pos, y: w.pos.y + w.pos.h } }] }; }); set({ selectedWidget: nid }); },
+  setLayout: (layout) => {
+    const page = get().page(); const by = new Map(layout.map((l: any) => [l.i, l]));
+    const changed = page.widgets.some((w: any) => { const l = by.get(w.id); return l && (l.x !== w.pos.x || l.y !== w.pos.y || l.w !== w.pos.w || l.h !== w.pos.h); });
+    if (!changed) return;
+    get().patchPage((p: any) => ({ ...p, widgets: p.widgets.map((w: any) => { const l = by.get(w.id); return l ? { ...w, pos: { x: l.x, y: l.y, w: l.w, h: l.h } } : w; }) }));
+  },
+  resetCanvas: () => { const { dataset, config } = get(); const d = buildDefaultConfig(dataset); get().setConfig({ canvas: clampCanvas({ ...d.canvas, cols: config.canvas.cols } as any) }); notify('Canvas reset to the auto-generated layout.'); },
+  importConfig: (cfg) => { const ds = get().dataset; const { config } = reconcileConfig(ds, cfg); get().setConfig(config); },
+}));
+
+/* ───── derived hooks (memoised on dataset / relationships / filters) ───── */
+export function useSelection(exclude: any) {
+  const ds = useDatasetStore((s) => s.dataset), rels = useDatasetStore((s) => s.config?.relationships), filters = useDatasetStore((s) => s.filters), rev = useDatasetStore((s) => s.rev);
+  const ek = exclude ? [].concat(exclude).map((e: any) => `${e.table}|${e.col}`).join(',') : '';
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  return useMemo(() => computeSelection(ds, rels, filters, exclude), [ds, rels, filters, rev, ek]);
+}
+export function useMetrics(sel: any) {
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), rev = useDatasetStore((s) => s.rev);
+  return useMemo(() => computeMetrics(ds, config, sel), [ds, config, sel, rev]);
+}

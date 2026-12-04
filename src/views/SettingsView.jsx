@@ -1,5 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDatasetStore } from '../state/datasetStore';
+import { useDashboardStore } from '../state/dashboardStore';
+import { useSessionStore } from '../state/sessionStore';
 import { parseExpr, formulaIds, DEFAULT_THEME } from '../engine/calc';
 import { tableById } from '../engine/query';
 import { downloadCSV, downloadTemplate } from '../engine/exporters';
@@ -22,7 +24,7 @@ function FormulaRow({ m, config, setConfig }) {
 const Color = ({ label, value, onChange }) => <label className="color-in"><input type="color" value={value} onChange={(e) => onChange(e.target.value)} />{label}</label>;
 
 function General({ ds, config, setConfig, pt }) {
-  const { resetConfig, importConfig, notify } = useDashboardStore(); const fileRef = useRef(null);
+  const { resetConfig, importConfig } = useDatasetStore(); const notify = useSessionStore((s) => s.notify); const fileRef = useRef(null);
   const setPrimary = (id) => { const t = tableById(ds, id); setConfig({ primaryTable: id, measures: {}, filters: t.cols.filter((c) => c.role === 'dimension').slice(0, 6).map((c) => ({ table: id, col: c.key })) }); notify('Main table changed — re-map measures, or use "Re-detect everything".'); };
   const exportCfg = () => { const b = new Blob([JSON.stringify(config, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = `dashboard-config.json`; a.click(); };
   const today = () => { const d = new Date(); setConfig({ params: { daysInMonth: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate(), daysElapsed: d.getDate() } }); };
@@ -118,7 +120,7 @@ function Columns({ ds, config, setConfig }) {
   </>;
 }
 function Data({ ds, config }) {
-  const { setUploadOpen, useDefaultWorkbook, setView } = useDashboardStore();
+  const { setUploadOpen, useDefaultWorkbook } = useDatasetStore(); const setView = useDashboardStore((s) => s.setView); const notify = useSessionStore((s) => s.notify);
   return <>
     <div className="panel-head"><h2>Data & template</h2></div>
     <div className="info-grid"><div><small>Active workbook</small><b>{ds.fileName}</b></div><div><small>Tables</small><b>{ds.tables.filter((t) => t.kind === 'source').map((t) => `${t.name} (${t.rowCount.toLocaleString()})`).join(', ')}</b></div><div><small>Relationships</small><b>{config.relationships.filter((r) => r.enabled).length} enabled</b></div></div>
@@ -130,7 +132,7 @@ function Data({ ds, config }) {
 }
 const TABS = [['general', 'General', General], ['appearance', 'Appearance', Appearance], ['numbers', 'Numbers', Numbers], ['measures', 'Measures & metrics', Measures], ['filters', 'Filters', Filters], ['rules', 'Conditional formatting', Rules], ['columns', 'Columns', Columns], ['data', 'Data & template', Data]];
 export default function SettingsView() {
-  const { dataset: ds, config, setConfig } = useDashboardStore(); const [tab, setTab] = useState('general');
+  const { dataset: ds, config, setConfig } = useDatasetStore(); const [tab, setTab] = useState('general');
   const pt = tableById(ds, config.primaryTable); const Active = TABS.find((t) => t[0] === tab)[2];
   return (
     <div className="view-stack"><div className="page-tabs">{TABS.map(([id, name]) => <button key={id} className={`ptab ${id === tab ? 'on' : ''}`} onClick={() => setTab(id)}>{name}</button>)}</div>

@@ -1,12 +1,12 @@
 import React, { useMemo } from 'react';
 import Chart from '../common/Chart';
 import Panel from '../common/Panel';
-import { useDashboardStore, useSelection, useMetrics } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection, useMetrics } from '../../state/datasetStore';
 import { fmtMetric } from './shared';
 import { fmtNum } from '../../engine/util';
 
 export default function TargetComparison({ w }) {
-  const config = useDashboardStore((s) => s.config);
+  const config = useDatasetStore((s) => s.config);
   const M = useMetrics(useSelection());
   const bars = ['target', 'actual', 'ly', 'l3m'].filter((id) => M[id]?.value != null).map((id) => ({ id, label: config.measures[id].label, value: M[id].value }));
   const ach = M.ach;

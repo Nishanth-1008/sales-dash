@@ -2,10 +2,11 @@ import React, { useMemo } from 'react';
 import { Info } from 'lucide-react';
 import FilterBar from '../components/explorer/FilterBar';
 import Canvas from '../components/canvas/Canvas';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDatasetStore } from '../state/datasetStore';
+import { useDashboardStore } from '../state/dashboardStore';
 
 export default function DashboardView() {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), setView = useDashboardStore((s) => s.setView);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), setView = useDashboardStore((s) => s.setView);
   const notes = useMemo(() => {
     const n = [];
     ds.tables.forEach((t) => { if (t.totalRows?.length) n.push(`${t.name}: ${t.totalRows.length} total row excluded to avoid double-counting`); if (t.quality.duplicates && config.dedupe?.[t.id]) n.push(`${t.name}: ${t.quality.duplicates} duplicate row(s) excluded`); });

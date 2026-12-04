@@ -23,11 +23,13 @@ import App from '../src/App';
 import PublicApp from '../src/PublicApp';
 import ViewsView from '../src/views/ViewsView';
 import ModelView from '../src/views/ModelView';
-import { useDashboardStore } from '../src/store/dashboardStore';
+import { useDatasetStore } from '../src/state/datasetStore';
+import { useDashboardStore } from '../src/state/dashboardStore';
+import { useSessionStore } from '../src/state/sessionStore';
 import { minSize, clampWidget } from '../src/engine/canvas';
 import { buildKnowledgeGraph } from '../src/engine/graph';
 
-const S = () => useDashboardStore.getState();
+const S = () => useDatasetStore.getState();
 describe('min sizes', () => {
   it('computes content-aware minimums and clamps undersized widgets', async () => {
     render(<App />); await waitFor(() => expect(S().dataset).toBeTruthy(), { timeout: 60000 });
@@ -74,9 +76,9 @@ describe('views and the public viewer', () => {
     await act(async () => { await S().saveViewFromCurrent({ name: 'South', slug: 'south', published: true, listed: true, pageIds: [pageId], useCurrentFilters: true, options: { filterIds: exposed, showFilterBar: true, showTitle: true, allowExport: false, theme: 'dark' } }); });
     expect(saved).toHaveLength(1); expect(saved[0].spec.pageIds).toEqual([pageId]);
     const lastBefore = localStorage.getItem('dash.config.last');
-    act(() => useDashboardStore.setState({ dataset: null, config: null, filters: {}, error: null }));
+    act(() => useDatasetStore.setState({ dataset: null, config: null, filters: {}, error: null }));
     render(<PublicApp slug="south" />);
-    await waitFor(() => expect(S().mode).toBe('public'), { timeout: 60000 }); await waitFor(() => expect(document.querySelector('.pub-main')).toBeTruthy(), { timeout: 60000 });
+    await waitFor(() => expect(useSessionStore.getState().mode).toBe('public'), { timeout: 60000 }); await waitFor(() => expect(document.querySelector('.pub-main')).toBeTruthy(), { timeout: 60000 });
     for (const word of ['Customize', 'Upload', 'Settings', 'Data Model', 'Reset']) expect(screen.queryByText(new RegExp(`^${word}`))).toBeNull();
     expect(document.querySelector('.sidebar')).toBeNull(); expect(document.querySelector('.wbar')).toBeNull();
     expect(S().filters.overall?.TM?.values).toEqual([tm]); expect(S().lockedFilters.overall.TM).toBeTruthy();
@@ -86,13 +88,13 @@ describe('views and the public viewer', () => {
     expect(document.documentElement.dataset.theme).toMatch(/dark|light/);
   });
   it('views page lists saved views for the admin', async () => {
-    act(() => useDashboardStore.setState({ mode: 'admin' })); const orig = (await import('../src/engine/api')).api; orig.listViews = async () => saved;
+    act(() => useSessionStore.setState({ mode: 'admin' })); const orig = (await import('../src/engine/api')).api; orig.listViews = async () => saved;
     render(<ViewsView />); await waitFor(() => expect(screen.getByText('South')).toBeTruthy()); expect(screen.getByText(/Save current dashboard as view/)).toBeTruthy(); expect(screen.getByText('Published')).toBeTruthy();
   });
 });
 describe('dark mode', () => {
   it('toggles the theme attribute and chart theme flag', () => {
-    act(() => S().setThemeMode('dark')); expect(S().dark).toBe(true);
-    act(() => S().setThemeMode('light')); expect(S().dark).toBe(false);
+    act(() => useSessionStore.getState().setThemeMode('dark')); expect(useSessionStore.getState().dark).toBe(true);
+    act(() => useSessionStore.getState().setThemeMode('light')); expect(useSessionStore.getState().dark).toBe(false);
   });
 });

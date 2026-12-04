@@ -1,7 +1,7 @@
 import React from 'react';
 import { X } from 'lucide-react';
 import MultiSelect from '../common/MultiSelect';
-import { useDashboardStore } from '../../store/dashboardStore';
+import { useDatasetStore } from '../../state/datasetStore';
 import { WIDGET_TYPES, minSize } from '../../engine/canvas';
 import { TABLE_LEAN } from '../panels/TableWidget';
 import { AGGS, tableById } from '../../engine/query';
@@ -15,7 +15,7 @@ const Col = ({ label, value, onChange }) => <label className="color-in"><input t
 const Chk = ({ label, value, onChange }) => <label className="check wf-chk"><input type="checkbox" checked={!!value} onChange={(e) => onChange(e.target.checked)} />{label}</label>;
 
 export default function WidgetSettings() {
-  const { dataset: ds, config, selectedWidget, selectWidget, updateWidget, removeWidget, duplicateWidget } = useDashboardStore();
+  const { dataset: ds, config, selectedWidget, selectWidget, updateWidget, removeWidget, duplicateWidget } = useDatasetStore();
   const page = config.canvas.pages.find((p) => p.id === config.canvas.activePage) || config.canvas.pages[0];
   const w = page.widgets.find((x) => x.id === selectedWidget);
   if (!w) return null;

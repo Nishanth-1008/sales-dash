@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { BarChart3, X, Send, History, AlertCircle, ChevronDown, Plus } from 'lucide-react';
-import { useDashboardStore, useSelection, useMetrics } from '../store/dashboardStore';
+import { useDatasetStore, useSelection, useMetrics } from '../state/datasetStore';
 import { token } from '../engine/api';
 import { fmtNum, fmtPct } from '../engine/util';
 
@@ -13,7 +13,7 @@ const TOPIC_CHIPS = [
 ];
 
 export function AiInsightsContent({ fullPage = false }) {
-  const { config, dataset, filters } = useDashboardStore();
+  const { config, dataset, filters } = useDatasetStore();
   const sel = useSelection();
   const M = useMetrics(sel);
 
@@ -250,7 +250,7 @@ export function AiInsightsContent({ fullPage = false }) {
 }
 
 export default function AiInsightsPanel({ open, onOpen, onClose }) {
-  const { config, dataset } = useDashboardStore();
+  const { config, dataset } = useDatasetStore();
   const contextLabel = `${config?.title || 'Dabur South MT'} · ${dataset?.fileName || 'Active View'}`;
 
   if (!open) {

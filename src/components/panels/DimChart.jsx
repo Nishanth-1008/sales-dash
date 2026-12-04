@@ -1,14 +1,14 @@
 import React, { useMemo } from 'react';
 import Chart from '../common/Chart';
 import Panel from '../common/Panel';
-import { useDashboardStore, useSelection } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection } from '../../state/datasetStore';
 import { groupSum, rowIdx, tableById } from '../../engine/query';
 import { measureCols } from './shared';
 import { fmtNum } from '../../engine/util';
 
 export default function DimChart({ w }) {
   const cfg = w.cfg;
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), filters = useDashboardStore((s) => s.filters), toggle = useDashboardStore((s) => s.toggleValue);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), filters = useDatasetStore((s) => s.filters), toggle = useDatasetStore((s) => s.toggleValue);
   const t = tableById(ds, cfg.table);
   const sel = useSelection({ table: cfg.table, col: cfg.dim }); // keep sibling bars visible after a click (Power BI-style highlight)
   const mc = t ? measureCols(config, t) : {};
@@ -24,7 +24,7 @@ export default function DimChart({ w }) {
   const option = useMemo(() => {
     const op = (n) => (!selected.length || selected.includes(n) ? 1 : 0.28);
     if (cfg.type === 'hbar') return { grid: { left: 6, right: 14, top: 8, bottom: 6, containLabel: true }, tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => fmtNum(v) }, yAxis: { type: 'category', inverse: true, data: data.map((d) => d.parts[0]), axisLabel: { fontSize: 10, width: 90, overflow: 'truncate' } }, xAxis: { type: 'value', axisLabel: { formatter: (v) => fmtNum(v, 0), fontSize: 10 } }, series: [{ name: label, type: 'bar', barMaxWidth: 18, data: data.map((d) => ({ value: d.vals[0], itemStyle: { color: '#174c33', opacity: op(d.parts[0]) } })) }] };
-    if (cfg.type === 'donut') return { tooltip: { trigger: 'item', valueFormatter: (v) => fmtNum(v) }, legend: { type: 'scroll', orient: 'vertical', right: 0, top: 'middle', textStyle: { fontSize: 11 } }, series: [{ type: 'pie', radius: ['45%', '75%'], center: ['35%', '50%'], label: { show: false }, data: data.map((d) => ({ name: d.parts[0], value: d.vals[0], itemStyle: { opacity: op(d.parts[0]) } })) }] };
+    if (cfg.type === 'donut') return { tooltip: { trigger: 'item', valueFormatter: (v) => fmtNum(v) }, legend: { type: 'scroll', orient: 'horizontal', bottom: 0, left: 'center', textStyle: { fontSize: 11 } }, series: [{ type: 'pie', radius: ['42%', '70%'], center: ['50%', '43%'], label: { show: false }, data: data.map((d) => ({ name: d.parts[0], value: d.vals[0], itemStyle: { opacity: op(d.parts[0]) } })) }] };
     return { grid: { left: 6, right: 12, top: 28, bottom: 6, containLabel: true }, legend: tKey ? { top: 0, right: 0, textStyle: { fontSize: 11 } } : undefined, tooltip: { trigger: 'axis', axisPointer: { type: 'shadow' }, valueFormatter: (v) => fmtNum(v) }, xAxis: { type: 'category', data: data.map((d) => d.parts[0]), axisLabel: { fontSize: 10, interval: 0, rotate: data.length > 6 ? 35 : 0, width: 80, overflow: 'truncate' } }, yAxis: { type: 'value', axisLabel: { formatter: (v) => fmtNum(v, 0), fontSize: 10 } },
       series: [{ name: label, type: 'bar', barMaxWidth: 28, data: data.map((d) => ({ value: d.vals[0], itemStyle: { color: '#174c33', opacity: op(d.parts[0]) } })) }, ...(tKey ? [{ name: config.measures.target.label, type: 'bar', barMaxWidth: 28, data: data.map((d) => ({ value: d.vals[1], itemStyle: { color: '#c99a21', opacity: op(d.parts[0]) } })) }] : [])] };
   }, [data, selected, cfg.type, tKey, label, config.measures, config.theme]);
@@ -32,7 +32,7 @@ export default function DimChart({ w }) {
   if (!t) return null;
   const dimLabel = t.cols.find((c) => c.key === cfg.dim)?.label || cfg.dim;
   return (
-    <Panel title={`${label || 'Value'} by ${dimLabel}`} w={w} tableId={t.id} className="chart-panel" right={selected.length ? <button className="chip-x" onClick={() => useDashboardStore.getState().clearFilter(cfg.table, cfg.dim)}>clear</button> : <span className="hint">click to filter</span>}>
+    <Panel title={`${label || 'Value'} by ${dimLabel}`} w={w} tableId={t.id} className="chart-panel" right={selected.length ? <button className="chip-x" onClick={() => useDatasetStore.getState().clearFilter(cfg.table, cfg.dim)}>clear</button> : <span className="hint">click to filter</span>}>
       {data.length ? <Chart option={option} onEvents={onEvents} /> : <div className="no-data">No data for the current filters</div>}
     </Panel>
   );

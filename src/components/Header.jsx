@@ -1,7 +1,8 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
 import { RefreshCw, UploadCloud, Search, Share2, Download, RotateCcw, BarChart3 } from 'lucide-react';
 import { ThemeToggle } from './common/ThemeToggle';
-import { useDashboardStore, useSelection, useMetrics } from '../store/dashboardStore';
+import { useDatasetStore, useSelection, useMetrics } from '../state/datasetStore';
+import { useDashboardStore } from '../state/dashboardStore';
 import { tableToAoA, downloadXLSX, downloadCSV } from '../engine/exporters';
 import { rowIdx } from '../engine/query';
 
@@ -11,7 +12,7 @@ function haystack(t) { let h = textCache.get(t); if (!h) { h = t.rows.map((_, i)
 function useOutside(cb) { const ref = useRef(null); useEffect(() => { const h = (e) => { if (ref.current && !ref.current.contains(e.target)) cb(); }; document.addEventListener('mousedown', h); return () => document.removeEventListener('mousedown', h); }, [cb]); return ref; }
 
 function SearchBox() {
-  const ds = useDashboardStore((s) => s.dataset), openExplorer = useDashboardStore((s) => s.openExplorer);
+  const ds = useDatasetStore((s) => s.dataset), openExplorer = useDashboardStore((s) => s.openExplorer);
   const [q, setQ] = useState(''); const [dq, setDq] = useState(''); const [open, setOpen] = useState(false);
   useEffect(() => { const id = setTimeout(() => setDq(q.trim().toLowerCase()), 250); return () => clearTimeout(id); }, [q]);
   const ref = useOutside(() => setOpen(false));
@@ -23,7 +24,7 @@ function SearchBox() {
   );
 }
 export function ExportMenu() {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config);
   const sel = useSelection(); const M = useMetrics(sel); const [open, setOpen] = useState(false); const ref = useOutside(() => setOpen(false));
   const exportAll = () => { downloadXLSX(ds.tables.filter((t) => t.kind !== 'dimension').map((t) => ({ name: t.name, aoa: tableToAoA(t, rowIdx(sel, t, config.dedupe?.[t.id])) })), `${config.title} - filtered.xlsx`); setOpen(false); };
   const exportMetrics = () => { const rows = [['Metric', 'Value', 'Formula / source', 'Status']]; Object.entries(M).filter(([k]) => !k.startsWith('__')).forEach(([k, m]) => rows.push([m.def?.label || config.measures?.[k]?.label || k, m.value ?? '', m.def?.formula || (config.measures?.[k] ? `${config.measures[k].table}.${config.measures[k].col}` : 'parameter'), m.error || 'ok'])); downloadCSV(rows, `${config.title} - metrics.csv`); setOpen(false); };
@@ -34,7 +35,7 @@ export function ExportMenu() {
   );
 }
 export default function Header({ onOpenAi }) {
-  const { config, dataset, setUploadOpen, refresh, resetDashboard, loading, setView } = useDashboardStore();
+  const { config, dataset, setUploadOpen, refresh, resetDashboard, loading } = useDatasetStore(); const setView = useDashboardStore((s) => s.setView);
   return (
     <header className="topbar">
       <div className="brand"><div className="dabur-mark">✺<small>Dabur</small></div><span>Modern<br />Trade</span></div>

@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import Chart from '../common/Chart';
 import Panel from '../common/Panel';
 import MultiSelect from '../common/MultiSelect';
-import { useDashboardStore, useSelection } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection } from '../../state/datasetStore';
 import { rowIdx, sumCol, tableById } from '../../engine/query';
 import { monthIdx, fmtNum } from '../../engine/util';
 import { useWCfg } from './shared';
@@ -15,7 +15,7 @@ export function defaultCompareCols(t, config) {
   return meas.filter((c) => set.has(c.key)).slice(0, 12).map((c) => c.key);
 }
 export default function PeriodChart({ w }) {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config);
   const t = tableById(ds, config.primaryTable); const sel = useSelection();
   const [saved, setSaved] = useWCfg(w, 'cols', null);
   const chosen = (saved || defaultCompareCols(t, config)).filter((k) => t.cols.some((c) => c.key === k));

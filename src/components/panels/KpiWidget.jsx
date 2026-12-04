@@ -1,6 +1,6 @@
 import React from 'react';
 import Chart from '../common/Chart';
-import { useDashboardStore, useSelection, useMetrics } from '../../store/dashboardStore';
+import { useDatasetStore, useSelection, useMetrics } from '../../state/datasetStore';
 import { aggCol, rowIdx, tableById } from '../../engine/query';
 import { fmtMetric, fmtVal, ruleStyle } from './shared';
 import { fmtNum } from '../../engine/util';
@@ -14,7 +14,7 @@ const Na = ({ m, text }) => <span className="metric-sub na" title={m?.error}>{te
 const Flag = ({ m }) => (m?.def && m.def.confirmed === false ? <sup className="unconf" title={m.def.note}>unconfirmed</sup> : null);
 
 export default function KpiWidget({ w }) {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config);
   const sel = useSelection(); const M = useMetrics(sel);
   const cfg = w.cfg || {}; const kind = cfg.kind || 'preset'; const L = (id) => config.measures?.[id]?.label;
   const title = (d) => w.title || d;

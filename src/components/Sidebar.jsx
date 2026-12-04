@@ -1,6 +1,6 @@
 import React from 'react';
 import { House, Table2, Network, ShieldCheck, Settings, Share2, BarChart3, ChevronLeft, ChevronRight } from 'lucide-react';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDashboardStore } from '../state/dashboardStore';
 
 const items = [[House, 'Dashboard', 'dashboard'], [BarChart3, 'Performance Brief', 'ai'], [Table2, 'Data Explorer', 'explorer'], [Network, 'Data Model', 'model'], [Share2, 'Views', 'views'], [ShieldCheck, 'Data Quality', 'quality'], [Settings, 'Settings', 'settings']];
 export default function Sidebar({ collapsed, setCollapsed }) {

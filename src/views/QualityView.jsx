@@ -1,10 +1,10 @@
 import React, { useMemo, useState } from 'react';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDatasetStore } from '../state/datasetStore';
 import { fmtNum } from '../engine/util';
 import { sumCol } from '../engine/query';
 
 export default function QualityView() {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), setConfig = useDashboardStore((s) => s.setConfig);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), setConfig = useDatasetStore((s) => s.setConfig);
   const [open, setOpen] = useState({});
   const recon = useMemo(() => Object.fromEntries(ds.tables.filter((t) => t.totalRows?.length).map((t) => [t.id, t.cols.filter((c) => c.role === 'measure' && !c.ratio).map((c) => {
     const tr = t.totalRows[0].values[c.key]; if (typeof tr !== 'number') return null;

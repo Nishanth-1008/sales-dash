@@ -4,7 +4,8 @@ import Canvas from './components/canvas/Canvas';
 import FilterBar from './components/explorer/FilterBar';
 import { ExportMenu } from './components/Header';
 import { ThemeToggle, useAppearance } from './components/common/ThemeToggle';
-import { useDashboardStore } from './store/dashboardStore';
+import { useDatasetStore } from './state/datasetStore';
+import { useSessionStore } from './state/sessionStore';
 import { api } from './engine/api';
 
 /** Sign-in for the admin side; also lists the published views, which need no sign-in. */
@@ -23,7 +24,7 @@ export function Login({ onDone }) {
 
 /** What viewers see: pages, filters and visualisations. No settings, no uploads, no editing. */
 export default function PublicApp({ slug, previewId }) {
-  const { loadPublic, dataset, loading, loadingMsg, error, config, publicView, toast } = useDashboardStore();
+  const { loadPublic, dataset, loading, loadingMsg, error, config, publicView } = useDatasetStore(); const toast = useSessionStore((s) => s.toast);
   useEffect(() => { loadPublic({ slug, previewId }); }, [slug, previewId, loadPublic]);
   useAppearance();
   const opt = publicView?.spec?.options || {};

@@ -1,6 +1,7 @@
 import React, { useState, useMemo } from 'react';
 import { Trash2, RotateCcw, Undo2 } from 'lucide-react';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDatasetStore } from '../state/datasetStore';
+import { useDashboardStore } from '../state/dashboardStore';
 import { validatePair, unmatchedSample } from '../engine/model';
 import { tableById } from '../engine/query';
 import { fmtNum } from '../engine/util';
@@ -28,7 +29,7 @@ function Tables({ ds, config, setConfig }) {
 }
 
 function Relationships({ ds, config, setConfig }) {
-  const rels = config.relationships; const rev = useDashboardStore((s) => s.rev);
+  const rels = config.relationships; const rev = useDatasetStore((s) => s.rev);
   const dia = useDialog();
   const upd = (id, patch) => setConfig({ relationships: rels.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const name = (id) => tableById(ds, id)?.name || id;
@@ -86,7 +87,7 @@ function Columns({ ds, config, setConfig }) {
 }
 
 export default function ModelView() {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), setConfig = useDashboardStore((s) => s.setConfig);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), setConfig = useDatasetStore((s) => s.setConfig);
   const [tab, setTab] = useState('graph'); const Active = { graph: KnowledgeGraph, tables: Tables, relationships: Relationships, columns: Columns }[tab];
   return (
     <div className="view-stack"><div className="page-tabs">{TABS.map(([id, n]) => <button key={id} className={`ptab ${id === tab ? 'on' : ''}`} onClick={() => setTab(id)}>{n}</button>)}</div>

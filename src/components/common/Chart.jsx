@@ -1,7 +1,8 @@
 import React, { useMemo } from 'react';
 import ReactECharts from 'echarts-for-react';
 import * as echarts from 'echarts';
-import { useDashboardStore } from '../../store/dashboardStore';
+import { useDatasetStore } from '../../state/datasetStore';
+import { useSessionStore } from '../../state/sessionStore';
 import { DEFAULT_THEME } from '../../engine/calc';
 import { lift } from '../../engine/theme';
 
@@ -17,7 +18,7 @@ function themeize(o, t, dark) {
   return o;
 }
 function Chart({ option, onEvents, height = '100%' }) {
-  const theme = useDashboardStore((s) => s.config?.theme) || DEFAULT_THEME; const dark = useDashboardStore((s) => s.dark);
+  const theme = useDatasetStore((s) => s.config?.theme) || DEFAULT_THEME; const dark = useSessionStore((s) => s.dark);
   const opt = useMemo(() => ({ color: dark ? theme.palette.map((c) => lift(c)) : theme.palette, animation: false, textStyle: { fontFamily: 'var(--font), system-ui, sans-serif' }, ...themeize(option, theme, dark) }), [option, theme, dark]);
   return <ReactECharts key={dark ? 'd' : 'l'} theme={dark ? 'dash-dark' : undefined} option={opt} onEvents={onEvents} style={{ height, width: '100%' }} notMerge lazyUpdate />;
 }

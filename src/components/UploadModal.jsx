@@ -1,11 +1,11 @@
 import React, { useRef, useState } from 'react';
 import { UploadCloud, X, AlertTriangle, CheckCircle2, XCircle } from 'lucide-react';
-import { useDashboardStore } from '../store/dashboardStore';
+import { useDatasetStore } from '../state/datasetStore';
 import { SUPPORTED } from '../engine/parse';
 import { fmtNum } from '../engine/util';
 
 export default function UploadModal() {
-  const { uploadOpen, staged, uploadBusy, uploadError, stageUpload, confirmUpload, cancelUpload, dataset, useDefaultWorkbook } = useDashboardStore();
+  const { uploadOpen, staged, uploadBusy, uploadError, stageUpload, confirmUpload, cancelUpload, dataset, useDefaultWorkbook } = useDatasetStore();
   const ref = useRef(null); const [drag, setDrag] = useState(false);
   if (!uploadOpen) return null;
   const r = staged?.report;
@@ -37,7 +37,7 @@ export default function UploadModal() {
         </div>
         <div className="modal-footer">
           <button className="btn-secondary" style={{ marginRight: 'auto' }} onClick={useDefaultWorkbook} title="Discard any uploaded workbook and reload the bundled test22.xlsx">Use bundled workbook</button>
-          {staged && <button className="btn-secondary" onClick={() => useDashboardStore.setState({ staged: null })}>Choose another file</button>}
+          {staged && <button className="btn-secondary" onClick={() => useDatasetStore.setState({ staged: null })}>Choose another file</button>}
           <button className="btn-secondary" onClick={cancelUpload}>Cancel</button>
           <button className="btn-primary" disabled={!staged || r.errors.length > 0} onClick={confirmUpload}>Replace dataset</button>
         </div>

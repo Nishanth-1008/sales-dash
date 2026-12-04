@@ -1,10 +1,11 @@
 import React, { useMemo, useState } from 'react';
 import DataTable from '../components/explorer/DataTable';
 import FilterBar from '../components/explorer/FilterBar';
-import { useDashboardStore, useSelection } from '../store/dashboardStore';
+import { useDatasetStore, useSelection } from '../state/datasetStore';
+import { useDashboardStore } from '../state/dashboardStore';
 
 export default function ExplorerView() {
-  const ds = useDashboardStore((s) => s.dataset), config = useDashboardStore((s) => s.config), tid = useDashboardStore((s) => s.explorerTable), search = useDashboardStore((s) => s.explorerSearch), open = useDashboardStore((s) => s.openExplorer);
+  const ds = useDatasetStore((s) => s.dataset), config = useDatasetStore((s) => s.config), tid = useDashboardStore((s) => s.explorerTable), search = useDashboardStore((s) => s.explorerSearch), open = useDashboardStore((s) => s.openExplorer);
   const sel = useSelection(); const [apply, setApply] = useState(true);
   const t = ds.tables.find((x) => x.id === tid) || ds.tables[0];
   const idx = useMemo(() => { const base = apply ? sel[t.id] ?? t.allIdx : t.allIdx; return config.dedupe?.[t.id] && apply ? base.filter((i) => !t.dupMask[i]) : base; }, [apply, sel, t, config.dedupe]);
