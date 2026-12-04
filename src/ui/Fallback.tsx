@@ -109,7 +109,7 @@ export function Fallback() {
             <g key={`leader-${i}`}>
               <line
                 className="leader-line"
-                x1="220" y1={y} x2="220 + 90" y2={y}
+                x1="220" y1={y} x2={220 + 90} y2={y}
                 stroke={color} strokeWidth="2" strokeOpacity="0.5"
                 strokeDasharray={length} strokeDashoffset={length}
               />

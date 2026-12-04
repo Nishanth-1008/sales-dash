@@ -11,9 +11,9 @@ declare module 'react' {
 
 export function ShadowPlane() {
   return (
-    <mesh position={[0, -1.05, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-      <planeGeometry args={[14, 14]} />
-      <meshStandardMaterial color="#000000" opacity={0.25} transparent />
+    <mesh position={[0, -1.45, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
+      <circleGeometry args={[6, 48]} />
+      <meshStandardMaterial color="#0b1510" roughness={0.9} metalness={0.05} />
     </mesh>
   );
 }

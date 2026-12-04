@@ -15,7 +15,7 @@ declare module 'react' {
   }
 }
 
-const PART_COLORS = ['#174c33', '#236b49', '#7aa38d', '#c99a21', '#1e5e40'];
+const PART_COLORS = ['#174c33', '#1f6443', '#2e7d57', '#7aa38d', '#c99a21'];
 
 interface StackPartProps {
   index: number;
@@ -26,58 +26,68 @@ interface StackPartProps {
   targetRotX: number;
   /** Whether this part is currently highlighted (story-driven). */
   highlighted: boolean;
+  /** Callback ref to register Object3D for leader-line projection. */
+  partRef?: (el: Object3D | null) => void;
   onClick?: () => void;
 }
 
-export function StackPart({ index, name, targetY, targetRotX, highlighted, onClick }: StackPartProps) {
+export function StackPart({ index, targetY, targetRotX, highlighted, partRef, onClick }: StackPartProps) {
+  const groupRef = useRef<THREE.Group>(null);
   const meshRef = useRef<Mesh>(null);
-  const accentRef = useRef<Mesh>(null);
+  const trimRef = useRef<Mesh>(null);
   const isHovered = useRef(false);
 
   const color = PART_COLORS[index % PART_COLORS.length];
-  const baseY = targetY;
+  const width = 2.2 - index * 0.14;
+  const depth = 1.5 - index * 0.08;
+  const height = 0.24;
 
   // Smooth springs: follow pose targets, breathe on hover, glow when highlighted.
   useFrame((state) => {
+    const group = groupRef.current;
     const mesh = meshRef.current;
-    if (!mesh) return;
+    if (!group || !mesh) return;
     const t = state.clock.getElapsedTime();
 
-    // Breathe: gentle scale pulse when hovered or highlighted.
-    const breathe = (isHovered.current || highlighted) ? 1 + Math.sin(t * 4) * 0.04 : 1;
-    const targetScaleY = breathe;
+    const active = isHovered.current || highlighted;
+    const scaleTarget = active ? 1.045 + Math.sin(t * 4) * 0.015 : 1;
 
-    mesh.position.y = THREE.MathUtils.lerp(mesh.position.y, baseY, 0.15);
-    mesh.rotation.x = THREE.MathUtils.lerp(mesh.rotation.x, targetRotX, 0.15);
-    mesh.scale.z = THREE.MathUtils.lerp(mesh.scale.z, targetScaleY, 0.15);
-    mesh.scale.x = THREE.MathUtils.lerp(mesh.scale.x, targetScaleY, 0.15);
+    group.position.y = THREE.MathUtils.lerp(group.position.y, targetY, 0.14);
+    group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, targetRotX, 0.14);
+    group.scale.x = THREE.MathUtils.lerp(group.scale.x, scaleTarget, 0.14);
+    group.scale.z = THREE.MathUtils.lerp(group.scale.z, scaleTarget, 0.14);
 
-    const accent = accentRef.current;
-    if (accent) {
-      accent.position.y = 0.57;
-      accent.scale.z = THREE.MathUtils.lerp(accent.scale.z, highlighted || isHovered.current ? 1.25 : 1, 0.15);
-      // Hover glow: shift material color toward accent gold.
-      const mat = accent.material as THREE.MeshStandardMaterial;
-      mat.color.setHex(isHovered.current || highlighted ? 0xb88b1e : (color as unknown as number));
+    const mat = mesh.material as THREE.MeshStandardMaterial;
+    mat.emissive.set(active ? '#c99a21' : '#000000');
+    mat.emissiveIntensity = THREE.MathUtils.lerp(mat.emissiveIntensity, active ? 0.22 : 0, 0.14);
+
+    const trim = trimRef.current;
+    if (trim) {
+      const tMat = trim.material as THREE.MeshStandardMaterial;
+      tMat.color.set(active ? '#f0c446' : '#c99a21');
     }
   });
 
-  const handleOver = () => {
+  const handleOver = (e: any) => {
+    e.stopPropagation();
     isHovered.current = true;
-    const mat = meshRef.current?.material as THREE.MeshStandardMaterial | undefined;
-    if (mat) mat.color.set('#c99a21');
+    document.body.style.cursor = 'pointer';
   };
   const handleOut = () => {
     isHovered.current = false;
-    const mat = meshRef.current?.material as THREE.MeshStandardMaterial | undefined;
-    if (mat) mat.color.set(color);
+    document.body.style.cursor = 'auto';
   };
 
   return (
-    <group position={[0, 0, index * 0.02]}>
+    <group
+      ref={(el: THREE.Group | null) => {
+        (groupRef as React.MutableRefObject<THREE.Group | null>).current = el;
+        partRef?.(el);
+      }}
+      position={[0, targetY, 0]}
+    >
       <mesh
         ref={meshRef}
-        position={[0, 0, 0]}
         castShadow
         receiveShadow
         onPointerOver={handleOver}
@@ -87,18 +97,17 @@ export function StackPart({ index, name, targetY, targetRotX, highlighted, onCli
           onClick?.();
         }}
       >
-        <boxGeometry args={[0.95, 1.1, 0.95]} />
+        <boxGeometry args={[width, height, depth]} />
         <meshStandardMaterial
-          color={highlighted ? '#c99a21' : color}
-          roughness={0.25}
-          metalness={0.2}
+          color={color}
+          roughness={0.32}
+          metalness={0.22}
         />
       </mesh>
-      <mesh ref={accentRef} position={[0, 0.57, 0]} rotation={[Math.PI / 2, 0, 0]}>
-        <ringGeometry args={[0.48, 0.52, 32]} />
-        <meshStandardMaterial color={highlighted ? '#b88b1e' : color} />
+      <mesh ref={trimRef} position={[0, height / 2 + 0.014, 0]}>
+        <boxGeometry args={[width + 0.02, 0.022, depth + 0.02]} />
+        <meshStandardMaterial color="#c99a21" roughness={0.25} metalness={0.65} />
       </mesh>
-      <TextSprite label={name} index={index} />
     </group>
   );
 }
@@ -109,28 +118,6 @@ interface TextSpriteProps {
   index: number;
 }
 
-export function TextSprite({ label, index }: TextSpriteProps) {
-  const spriteRef = useRef<THREE.Sprite>(null);
-
-  // Create canvas texture once.
-  const canvas = document.createElement('canvas');
-  canvas.width = 256;
-  canvas.height = 96;
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = 'rgba(246, 250, 247, 0.95)';
-  ctx.font = 'bold 26px Fira Sans, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillText(label, 128, 48);
-  ctx.fillStyle = 'rgba(23, 76, 51, 0.9)';
-  ctx.font = '13px Fira Sans, sans-serif';
-  ctx.fillText(`PART ${index + 1}`, 128, 72);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.needsUpdate = true;
-
-  return (
-    <sprite ref={spriteRef} position={[0, 0.85, 0.6]} scale={[1.7, 0.75, 1]}>
-      <spriteMaterial map={tex} transparent opacity={0.95} />
-    </sprite>
-  );
+export function TextSprite({ label: _label, index: _index }: TextSpriteProps) {
+  return null;
 }

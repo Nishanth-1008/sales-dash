@@ -16,23 +16,39 @@ interface LeaderLabelsProps {
 }
 
 export function LeaderLabels({ partRefs }: LeaderLabelsProps) {
-  const { size, camera } = useThree();
-  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const { size, camera, gl } = useThree();
   const ctxRef = useRef<CanvasRenderingContext2D | null>(null);
-  const [width, setWidth] = useState(size.width);
-  const [height, setHeight] = useState(size.height);
+  const width = size.width;
+  const height = size.height;
 
   useEffect(() => {
-    const c = canvasRef.current;
-    if (!c) return;
-    c.width = width * window.devicePixelRatio;
-    c.height = height * window.devicePixelRatio;
-    const ctx = c.getContext('2d')!;
-    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
-    ctxRef.current = ctx;
-  }, [width, height]);
+    const parent = gl.domElement.parentElement;
+    if (!parent) return;
+    const c = document.createElement('canvas');
+    c.setAttribute('aria-hidden', 'true');
+    c.style.position = 'absolute';
+    c.style.top = '0';
+    c.style.left = '0';
+    c.style.width = '100%';
+    c.style.height = '100%';
+    c.style.pointerEvents = 'none';
+    const dpr = window.devicePixelRatio || 1;
+    c.width = width * dpr;
+    c.height = height * dpr;
+    const ctx = c.getContext('2d');
+    if (ctx) {
+      ctx.scale(dpr, dpr);
+      ctxRef.current = ctx;
+    }
+    parent.appendChild(c);
+    return () => {
+      ctxRef.current = null;
+      c.remove();
+    };
+  }, [gl, width, height]);
 
-  const screenPos = new THREE.Vector3();
+  const worldPos = useRef(new THREE.Vector3());
+  const screenPos = useRef(new THREE.Vector3());
 
   useFrame(() => {
     const ctx = ctxRef.current;
@@ -44,62 +60,49 @@ export function LeaderLabels({ partRefs }: LeaderLabelsProps) {
       const part = ref?.current;
       if (!part) return;
 
-      // Get world position of the part.
-      const worldPos = new THREE.Vector3();
-      part.getWorldPosition(worldPos);
+      part.getWorldPosition(worldPos.current);
+      screenPos.current.copy(worldPos.current).project(camera);
+      const x = ((screenPos.current.x + 1) / 2) * width;
+      const y = ((1 - screenPos.current.y) / 2) * height;
 
-      // Project to normalized device coordinates (-1 to 1), then to screen.
-      screenPos.copy(worldPos).project(camera);
-      const x = ((screenPos.x + 1) / 2) * width;
-      const y = ((1 - screenPos.y) / 2) * height;
-
-      // Skip if behind camera.
-      if (screenPos.z < -1 || screenPos.z > 1) return;
+      if (screenPos.current.z < -1 || screenPos.current.z > 1) return;
 
       const label = LABELS[i] ?? `Part ${i + 1}`;
-      const lineY = y - 24;
+      const side = i % 2 === 0 ? -1 : 1;
+      const labelX = x + side * 165;
+      const labelY = y;
 
-      // Leader line from label to part position.
+      // Leader line from part center to fanned-out label.
       ctx.beginPath();
-      ctx.moveTo(x, lineY);
-      ctx.lineTo(x, y - 8);
-      ctx.strokeStyle = 'rgba(201, 154, 33, 0.5)';
+      ctx.moveTo(x + side * 34, y);
+      ctx.lineTo(labelX - side * 44, labelY);
+      ctx.strokeStyle = 'rgba(201, 154, 33, 0.72)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
 
-      // Label dot.
+      // Anchor dot.
       ctx.beginPath();
-      ctx.arc(x, y - 8, 3, 0, Math.PI * 2);
+      ctx.arc(x + side * 34, y, 3, 0, Math.PI * 2);
       ctx.fillStyle = '#c99a21';
       ctx.fill();
 
+      // Label background pill (drawn before text).
+      ctx.fillStyle = 'rgba(12, 22, 17, 0.88)';
+      ctx.beginPath();
+      ctx.roundRect(labelX - 44, labelY - 12, 88, 24, 6);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(201, 154, 33, 0.4)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
       // Label text.
-      ctx.font = 'bold 12px Fira Sans, sans-serif';
+      ctx.font = '600 12px Fira Sans, sans-serif';
       ctx.fillStyle = '#f6faf7';
       ctx.textAlign = 'center';
       ctx.textBaseline = 'middle';
-      ctx.fillText(label, x, lineY - 6);
-
-      // Small label background pill.
-      ctx.fillStyle = 'rgba(10, 10, 10, 0.75)';
-      ctx.beginPath();
-      ctx.roundRect(x - 42, lineY - 16, 84, 20, 6);
-      ctx.fill();
+      ctx.fillText(label, labelX, labelY);
     });
   });
 
-  return (
-    <canvas
-      ref={canvasRef}
-      style={{
-        position: 'absolute',
-        top: 0,
-        left: 0,
-        width: '100%',
-        height: '100%',
-        pointerEvents: 'none',
-      }}
-      aria-hidden="true"
-    />
-  );
+  return null;
 }

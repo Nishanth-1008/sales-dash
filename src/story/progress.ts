@@ -32,44 +32,44 @@ export const POSES: Pose[] = [
     explode: 0.0,
     scale: 1.0,
     rotY: 0.0,
-    partY: [0, 0, 0, 0, 0],
+    partY: [-0.84, -0.42, 0, 0.42, 0.84],
     partRotX: [0, 0, 0, 0, 0],
   },
   {
     name: 'model',
     at: 0.25,
     explode: 0.35,
-    scale: 1.05,
+    scale: 1.03,
     rotY: 0.35,
-    partY: [-0.35, -0.15, 0, 0.15, 0.35],
-    partRotX: [0.1, 0.05, 0, -0.05, -0.1],
+    partY: [-1.15, -0.57, 0, 0.57, 1.15],
+    partRotX: [0.03, 0.015, 0, -0.015, -0.03],
   },
   {
     name: 'canvas',
     at: 0.50,
     explode: 0.65,
-    scale: 1.1,
-    rotY: 0.8,
-    partY: [-0.9, -0.45, 0, 0.45, 0.9],
-    partRotX: [0.25, 0.12, 0, -0.12, -0.25],
+    scale: 1.06,
+    rotY: 0.75,
+    partY: [-1.45, -0.72, 0, 0.72, 1.45],
+    partRotX: [0.05, 0.025, 0, -0.025, -0.05],
   },
   {
     name: 'view',
     at: 0.75,
     explode: 0.85,
-    scale: 1.15,
-    rotY: 1.3,
-    partY: [-1.5, -0.75, 0, 0.75, 1.5],
-    partRotX: [0.4, 0.2, 0, -0.2, -0.4],
+    scale: 1.08,
+    rotY: 1.2,
+    partY: [-1.75, -0.88, 0, 0.88, 1.75],
+    partRotX: [0.06, 0.03, 0, -0.03, -0.06],
   },
   {
     name: 'insight',
     at: 1.00,
     explode: 1.0,
-    scale: 1.2,
-    rotY: 1.8,
-    partY: [-2.2, -1.1, 0, 1.1, 2.2],
-    partRotX: [0.6, 0.3, 0, -0.3, -0.6],
+    scale: 1.1,
+    rotY: 1.65,
+    partY: [-2.05, -1.02, 0, 1.02, 2.05],
+    partRotX: [0.08, 0.04, 0, -0.04, -0.08],
   },
 ];
 
@@ -109,7 +109,8 @@ export function poseAt(progress: number): {
     const segLen = segEnd - segStart;
     t = segLen > 0 ? clamp((p - segStart) / segLen, 0, 1) : 0;
   }
-  return { pose: POSES[zone], zone, t };
+  const pose = next < POSES.length ? interpolatePose(POSES[zone], POSES[next], t) : POSES[zone];
+  return { pose, zone, t };
 }
 
 /** Interpolate between two poses by factor t (0-1). */

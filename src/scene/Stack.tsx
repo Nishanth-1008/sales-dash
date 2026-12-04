@@ -45,12 +45,13 @@ export function Stack({ pose, zone, time }: StackProps) {
     if (!group) return;
     const t = state.clock.getElapsedTime();
 
-    // Drift rotation toward the pose target.
-    group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, reduced ? 0 : pose.rotY, 0.08);
-    group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, 0.15 + Math.sin(t * 0.5) * 0.05, 0.08);
+    const driftY = reduced ? 0 : pose.rotY + Math.sin(t * 0.45) * 0.18 + state.pointer.x * 0.25;
+    const driftX = reduced ? 0 : 0.04 + Math.sin(t * 0.5) * 0.03 + state.pointer.y * 0.1;
+    group.rotation.y = THREE.MathUtils.lerp(group.rotation.y, driftY, 0.08);
+    group.rotation.x = THREE.MathUtils.lerp(group.rotation.x, driftX, 0.08);
     group.scale.setScalar(THREE.MathUtils.lerp(group.scale.x, pose.scale, 0.1));
     if (!reduced) {
-      group.position.z = Math.sin(t * 0.7) * 0.05;
+      group.position.y = Math.sin(t * 0.9) * 0.06;
     }
   });
 
@@ -71,6 +72,9 @@ export function Stack({ pose, zone, time }: StackProps) {
           targetY={pose.partY[i] ?? 0}
           targetRotX={pose.partRotX[i] ?? 0}
           highlighted={highlightedIdx === i}
+          partRef={(el) => {
+            (partRefs[i] as unknown as React.MutableRefObject<Object3D | null>).current = el;
+          }}
         />
       ))}
       <LeaderLabels partRefs={partRefs} />
