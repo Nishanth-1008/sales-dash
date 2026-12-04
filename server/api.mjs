@@ -85,6 +85,7 @@ const slugify = (s) => String(s || '').toLowerCase().trim().replace(/[^a-z0-9]+/
 const rowToView = (r, withSpec = true) => r && ({
   id: r.id, slug: r.slug, name: r.name, description: r.description,
   published: !!r.published, listed: !!r.listed, workbookId: r.workbook_id,
+  datasetPolicy: r.dataset_policy ?? 'latest',
   createdAt: Number(r.created_at), updatedAt: Number(r.updated_at),
   ...(withSpec ? { spec: JSON.parse(r.spec) } : {})
 });
@@ -165,8 +166,8 @@ export async function handleApi(req, res) {
       const id = crypto.randomUUID(); const now = Date.now();
       const slug = await uniqueSlug(db, slugify(b.slug || b.name));
       await db.query(
-        'INSERT INTO views (id, slug, name, description, published, listed, workbook_id, spec, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)',
-        [id, slug, b.name.trim(), b.description || '', b.published ? 1 : 0, b.listed === false ? 0 : 1, b.workbookId || null, JSON.stringify(b.spec), now, now]
+        'INSERT INTO views (id, slug, name, description, published, listed, workbook_id, dataset_policy, spec, created_at, updated_at) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11)',
+        [id, slug, b.name.trim(), b.description || '', b.published ? 1 : 0, b.listed === false ? 0 : 1, b.workbookId || null, b.datasetPolicy ?? 'latest', JSON.stringify(b.spec), now, now]
       );
       await logAudit(db, actor.actorId, 'view.create', 'view', id, { slug, published: !!b.published });
       const { rows } = await db.query('SELECT * FROM views WHERE id = $1', [id]);
@@ -183,12 +184,13 @@ export async function handleApi(req, res) {
       const b = await readJson(req);
       const nextSlug = b.slug ? await uniqueSlug(db, slugify(b.slug), cur.id) : cur.slug;
       await db.query(
-        'UPDATE views SET slug=$1, name=$2, description=$3, published=$4, listed=$5, workbook_id=$6, spec=$7, updated_at=$8 WHERE id=$9',
+        'UPDATE views SET slug=$1, name=$2, description=$3, published=$4, listed=$5, workbook_id=$6, dataset_policy=$7, spec=$8, updated_at=$9 WHERE id=$10',
         [
           nextSlug, b.name?.trim() || cur.name, b.description ?? cur.description,
           b.published === undefined ? cur.published : b.published ? 1 : 0,
           b.listed === undefined ? cur.listed : b.listed ? 1 : 0,
-          b.workbookId ?? cur.workbook_id, b.spec ? JSON.stringify(b.spec) : cur.spec, Date.now(), cur.id,
+          b.workbookId ?? cur.workbook_id, b.datasetPolicy ?? cur.dataset_policy ?? 'latest',
+          b.spec ? JSON.stringify(b.spec) : cur.spec, Date.now(), cur.id,
         ]
       );
       await logAudit(db, actor.actorId, 'view.update', 'view', cur.id, { slug: nextSlug });

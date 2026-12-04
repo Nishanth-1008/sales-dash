@@ -85,6 +85,7 @@ interface DatasetState {
   setFilters: (filters: Record<string, any>) => void;
   loadViews: () => Promise<void>;
   saveViewFromCurrent: (meta: any) => Promise<any>;
+  writeView: (meta: any) => Promise<any>;
   patchView: (id: string, patch: any) => Promise<void>;
   deleteView: (id: string) => Promise<void>;
   loadPublic: (opts: { slug?: string; previewId?: string }) => Promise<void>;
@@ -170,6 +171,24 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
     await saveFile(staged.ds.fileName, staged.buffer);
     get().applyDataset(staged.ds, staged.buffer);
     set({ staged: null });
+    // P3-T1: every view pinned to dataset_policy 'latest' now serves the new dataset,
+    // so re-save each with the freshly uploaded workbook/spec. No admin "Update" needed.
+    try {
+      const latestViews = (await api.listViews()).filter((v: any) => v.datasetPolicy === 'latest');
+      for (const v of latestViews) {
+        const spec = v.spec || {};
+        await get().writeView({
+          id: v.id, name: v.name, slug: v.slug, description: v.description,
+          published: v.published, listed: v.listed,
+          pageIds: spec.pageIds || [],
+          useCurrentFilters: !!Object.keys(spec.filters || {}).length,
+          options: spec.options || {},
+          datasetPolicy: 'latest',
+        });
+      }
+      await get().loadViews();
+      if (latestViews.length) notify(`Refreshed ${latestViews.length} view(s) tracking the latest dataset.`);
+    } catch (e: any) { notify(`Dataset loaded, but auto-refreshing latest views failed: ${e.message}`); }
     notify(`Loaded ${staged.ds.fileName}. The previous dataset was fully replaced.`);
   },
   cancelUpload: () => set({ staged: null, uploadOpen: false, uploadError: null }),
@@ -207,12 +226,17 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   setFilters: (filters) => { set({ filters }); get().persistFilters(); },
 
   loadViews: async () => { set({ viewsBusy: true }); try { set({ views: await api.listViews(), viewsBusy: false }); } catch (e: any) { set({ viewsBusy: false }); notify(e.message); } },
-  saveViewFromCurrent: async (meta) => {
+  /** Persist one view (create or update). datasetPolicy defaults to 'latest' (spec P3-T1). No notify/loadViews here. */
+  writeView: async (meta: any) => {
     const { dataset, config, filters, workbookId, datasetId, businessDate } = get();
     if (!dataset || !workbookId) throw new Error('No dataset is loaded. Upload a workbook first.');
     const spec = { v: 1, datasetId, workbookId, businessDate, config, filters: meta.useCurrentFilters ? filters : {}, pageIds: meta.pageIds, options: meta.options };
-    const body = { name: meta.name, slug: meta.slug, description: meta.description, published: meta.published, listed: meta.listed, workbookId, spec };
-    const v = meta.id ? await api.updateView(meta.id, body) : await api.createView(body);
+    const policy = meta.datasetPolicy ?? 'latest';
+    const body = { name: meta.name, slug: meta.slug, description: meta.description, published: meta.published, listed: meta.listed, workbookId, spec, datasetPolicy: policy };
+    return meta.id ? await api.updateView(meta.id, body) : await api.createView(body);
+  },
+  saveViewFromCurrent: async (meta) => {
+    const v = await get().writeView(meta);
     await get().loadViews(); notify(meta.id ? `Updated “${v.name}”.` : `Saved “${v.name}”.`); return v;
   },
   patchView: async (id, patch) => { try { await api.updateView(id, patch); await get().loadViews(); } catch (e: any) { notify(e.message); } },

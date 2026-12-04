@@ -13,12 +13,12 @@ const fk = (f) => `${f.table}::${f.col}`;
 function Editor({ initial, onClose }) {
   const { config, dataset: ds, filters, saveViewFromCurrent } = useDatasetStore(); const notify = useSessionStore((s) => s.notify);
   const pages = config.canvas.pages; const nFilters = Object.values(filters).reduce((n, f) => n + Object.keys(f).length, 0);
-  const [f, setF] = useState(() => initial || { name: '', slug: '', description: '', pageIds: pages.map((p) => p.id), filterIds: config.filters.map(fk), useCurrentFilters: false, showFilterBar: true, showTitle: true, allowExport: false, theme: 'system', listed: true, published: false });
+  const [f, setF] = useState(() => initial || { name: '', slug: '', description: '', pageIds: pages.map((p) => p.id), filterIds: config.filters.map(fk), useCurrentFilters: false, showFilterBar: true, showTitle: true, allowExport: false, theme: 'system', listed: true, published: false, datasetPolicy: 'latest' });
   const [busy, setBusy] = useState(false); const set = (p) => setF((x) => ({ ...x, ...p }));
   const toggle = (key, id) => set({ [key]: f[key].includes(id) ? f[key].filter((x) => x !== id) : [...f[key], id] });
   const save = async () => {
     setBusy(true);
-    try { await saveViewFromCurrent({ id: f.id, name: f.name, slug: f.slug || slugOf(f.name), description: f.description, published: f.published, listed: f.listed, pageIds: f.pageIds, useCurrentFilters: f.useCurrentFilters, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } }); onClose(); }
+    try { await saveViewFromCurrent({ id: f.id, name: f.name, slug: f.slug || slugOf(f.name), description: f.description, published: f.published, listed: f.listed, pageIds: f.pageIds, useCurrentFilters: f.useCurrentFilters, datasetPolicy: f.datasetPolicy, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } }); onClose(); }
     catch (e) { notify(e.message); } finally { setBusy(false); }
   };
   const Chk = ({ k, label }) => <label className="check wf-chk"><input type="checkbox" checked={!!f[k]} onChange={(e) => set({ [k]: e.target.checked })} />{label}</label>;
@@ -40,6 +40,7 @@ function Editor({ initial, onClose }) {
         <label className="check wf-chk"><input type="checkbox" checked={f.useCurrentFilters} onChange={(e) => set({ useCurrentFilters: e.target.checked })} />Start with the current filter selection ({nFilters} active)</label>
         <Chk k="showFilterBar" label="Show the filter bar" /><Chk k="showTitle" label="Show the dashboard title" /><Chk k="allowExport" label="Let viewers export filtered data" /><Chk k="listed" label="List on the start page (otherwise link only)" /><Chk k="published" label="Published (visible to anyone with the link)" />
         <label className="wf"><span>Default theme</span><select value={f.theme} onChange={(e) => set({ theme: e.target.value })}><option value="system">Follow the device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+        <label className="wf"><span>Dataset policy</span><select value={f.datasetPolicy} onChange={(e) => set({ datasetPolicy: e.target.value })}><option value="latest">Latest (auto-refresh on new upload)</option><option value="snapshot">Snapshot (fixed at save time)</option></select></label>
       </div>
       <div className="editor-foot"><button className="btn-secondary" onClick={onClose}>Cancel</button><button className="btn-primary" disabled={busy || !f.name.trim() || !f.pageIds.length} onClick={save}>{busy ? 'Saving…' : f.id ? 'Save changes' : 'Save view'}</button></div>
     </div>
@@ -51,7 +52,7 @@ export default function ViewsView() {
   const [edit, setEdit] = useState(null);
   const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);
-  const fromView = (v) => ({ id: v.id, name: v.name, slug: v.slug, description: v.description, published: v.published, listed: v.listed, pageIds: v.spec.pageIds || [], filterIds: v.spec.options?.filterIds || v.spec.config.filters.map(fk), useCurrentFilters: Object.keys(v.spec.filters || {}).length > 0, showFilterBar: v.spec.options?.showFilterBar !== false, showTitle: v.spec.options?.showTitle !== false, allowExport: !!v.spec.options?.allowExport, theme: v.spec.options?.theme || 'system' });
+  const fromView = (v) => ({ id: v.id, name: v.name, slug: v.slug, description: v.description, published: v.published, listed: v.listed, pageIds: v.spec.pageIds || [], filterIds: v.spec.options?.filterIds || v.spec.config.filters.map(fk), useCurrentFilters: Object.keys(v.spec.filters || {}).length > 0, showFilterBar: v.spec.options?.showFilterBar !== false, showTitle: v.spec.options?.showTitle !== false, allowExport: !!v.spec.options?.allowExport, theme: v.spec.options?.theme || 'system', datasetPolicy: v.datasetPolicy ?? 'latest' });
   const resnap = async (v) => { try { const f = fromView(v); await saveViewFromCurrent({ ...f, useCurrentFilters: f.useCurrentFilters, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } }); } catch (e) { notify(e.message); } };
   const copy = async (v) => { try { await navigator.clipboard.writeText(link(v.slug)); notify('Link copied.'); } catch { notify(link(v.slug)); } };
   const sorted = useMemo(() => [...views].sort((a, b) => b.updatedAt - a.updatedAt), [views]);
