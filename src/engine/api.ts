@@ -1,0 +1,35 @@
+/** Client for the views API (server/api.mjs). */
+const TOKEN = 'dash.admin.token';
+export const token = { get: () => { try { return localStorage.getItem(TOKEN) || ''; } catch { return ''; } }, set: (t: string) => { try { t ? localStorage.setItem(TOKEN, t) : localStorage.removeItem(TOKEN); } catch { /* ignore */ } } };
+
+async function call(path: string, opts: { method?: string; body?: any; raw?: boolean; headers?: Record<string, string>; binary?: boolean } = {}) {
+  const { method = 'GET', body, raw, headers = {}, binary } = opts;
+  const h: Record<string, string> = { ...headers }; const t = token.get(); if (t) h.Authorization = `Bearer ${t}`;
+  if (body !== undefined && !raw) h['Content-Type'] = 'application/json';
+  let res: Response;
+  try { res = await fetch(`/api${path}`, { method, headers: h, body: raw ? body : body !== undefined ? JSON.stringify(body) : undefined }); }
+  catch { throw new Error('Cannot reach the dashboard server. Start it with "npm run dev" or "npm start".'); }
+  if (!res.ok) { let msg = `Request failed (${res.status})`; try { msg = (await res.json()).error || msg; } catch { /* not JSON */ } throw new Error(msg); }
+  return binary ? res.arrayBuffer() : res.json();
+}
+export const api = {
+  latestSnapshot: async () => {
+    const res = await fetch('/api/datasets/latest/snapshot');
+    if (res.status === 404) return null;
+    if (!res.ok) { let msg = `Request failed (${res.status})`; try { msg = (await res.json()).error || msg; } catch {} throw new Error(msg); }
+    return res.json();
+  },
+  session: () => call('/session'),
+  login: async (password: string) => { const r: any = await call('/login', { method: 'POST', body: { password } }); token.set(r.token); return r; },
+  logout: () => token.set(''),
+  listPublic: () => call('/public/views'),
+  getPublic: (slug: string) => call(`/public/views/${encodeURIComponent(slug)}`),
+  listViews: () => call('/views'),
+  getView: (id: string) => call(`/views/${id}`),
+  createView: (b: any) => call('/views', { method: 'POST', body: b }),
+  updateView: (id: string, b: any) => call(`/views/${id}`, { method: 'PUT', body: b }),
+  deleteView: (id: string) => call(`/views/${id}`, { method: 'DELETE' }),
+  uploadWorkbook: (buffer: any, name: string) => call('/workbooks', { method: 'POST', raw: true, body: buffer, headers: { 'X-Filename': encodeURIComponent(name), 'Content-Type': 'application/octet-stream' } }),
+  workbook: (id: string) => call(`/workbooks/${id}`, { binary: true }),
+  downloadDb: async () => { const res = await fetch('/api/db/download', { headers: token.get() ? { Authorization: `Bearer ${token.get()}` } : {} }); if (!res.ok) throw new Error('Could not download the database.'); const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'dashboard.db'; a.click(); },
+};
