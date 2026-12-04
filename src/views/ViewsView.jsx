@@ -3,6 +3,7 @@ import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, P
 import { useDashboardStore } from '../store/dashboardStore';
 import { api } from '../engine/api';
 import { tableById } from '../engine/query';
+import { Dialog, useDialog } from '../ui/Dialog';
 
 const link = (slug) => `${location.origin}${location.pathname}#/v/${slug}`;
 const slugOf = (s) => s.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -47,6 +48,7 @@ function Editor({ initial, onClose }) {
 export default function ViewsView() {
   const { views, viewsBusy, loadViews, patchView, deleteView, notify, saveViewFromCurrent } = useDashboardStore();
   const [edit, setEdit] = useState(null);
+  const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);
   const fromView = (v) => ({ id: v.id, name: v.name, slug: v.slug, description: v.description, published: v.published, listed: v.listed, pageIds: v.spec.pageIds || [], filterIds: v.spec.options?.filterIds || v.spec.config.filters.map(fk), useCurrentFilters: Object.keys(v.spec.filters || {}).length > 0, showFilterBar: v.spec.options?.showFilterBar !== false, showTitle: v.spec.options?.showTitle !== false, allowExport: !!v.spec.options?.allowExport, theme: v.spec.options?.theme || 'system' });
   const resnap = async (v) => { try { const f = fromView(v); await saveViewFromCurrent({ ...f, useCurrentFilters: f.useCurrentFilters, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } }); } catch (e) { notify(e.message); } };
@@ -54,6 +56,7 @@ export default function ViewsView() {
   const sorted = useMemo(() => [...views].sort((a, b) => b.updatedAt - a.updatedAt), [views]);
   return (
     <div className="view-stack">
+      {dia.open && <Dialog open={dia.open} onClose={dia.close} kind={dia.kind} title={dia.title} message={dia.message} initialValue={dia.initialValue} />}
       <div className="panel"><div className="panel-head"><h2>Views</h2>
         <div className="inline-ms"><button className="btn-primary sm-btn" onClick={() => setEdit({})}><Plus size={14} /> Save current dashboard as view</button><button className="btn-secondary sm-btn" onClick={() => api.downloadDb().catch((e) => notify(e.message))} title="Download the SQLite file with all views and their workbooks"><Database size={14} /> Download .db</button><button className={`btn-secondary sm-btn ${viewsBusy ? 'spin' : ''}`} onClick={loadViews}><RefreshCw size={14} /></button></div></div>
         <p className="hint">Views are stored in a SQLite file on the server (<code>data/dashboard.db</code>), together with the workbook each one uses. Viewers get only the pages, filters and charts you choose here.</p></div>
@@ -70,7 +73,7 @@ export default function ViewsView() {
               <button className="btn-secondary sm" onClick={() => patchView(v.id, { published: !v.published })}>{v.published ? <><EyeOff size={13} /> Unpublish</> : <><Globe size={13} /> Publish</>}</button>
               <button className="btn-secondary sm" onClick={() => setEdit(v)}><Pencil size={13} /> Edit</button>
               <button className="btn-secondary sm" onClick={() => resnap(v)} title="Replace the layout, theme, formulas and workbook with the current admin dashboard"><RefreshCw size={13} /> Update from dashboard</button>
-              <button className="btn-secondary sm danger" onClick={() => window.confirm(`Delete “${v.name}”? Its link stops working.`) && deleteView(v.id)}><Trash2 size={13} /></button>
+              <button className="btn-secondary sm danger" onClick={async () => { if (await dia.confirm(`Delete “${v.name}”? Its link stops working.`)) deleteView(v.id); }}><Trash2 size={13} /></button>
             </div>
           </div>))}
         {!sorted.length && !viewsBusy && <div className="panel empty-canvas"><Eye size={20} /><p>No views yet. Arrange the dashboard the way viewers should see it, then choose “Save current dashboard as view”.</p></div>}

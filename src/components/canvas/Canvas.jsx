@@ -16,6 +16,7 @@ import ChartWidget from '../panels/ChartWidget';
 import TableWidget from '../panels/TableWidget';
 import TextWidget from '../panels/TextWidget';
 import WidgetSettings from './WidgetSettings';
+import { Dialog, useDialog } from '../../ui/Dialog';
 
 const RENDER = { kpi: KpiWidget, matrix: Matrix, target: TargetComparison, dim: DimChart, chart: ChartWidget, trend: TrendPanel, daily: DailyPanel, period: PeriodChart, table: TableWidget, text: TextWidget };
 
@@ -40,15 +41,15 @@ export function defaultWidgetCfg(type, ds, config) {
   }
 }
 
-function PageTabs() {
+function PageTabs({ confirm, prompt }) {
   const { config, editMode, setActivePage, addPage, renamePage, deletePage } = useDashboardStore();
   const { pages, activePage } = config.canvas;
   if (pages.length < 2 && !editMode) return null;
   return (
     <div className="page-tabs">{pages.map((p) => (
       <div key={p.id} className={`ptab ${p.id === activePage ? 'on' : ''}`} onClick={() => setActivePage(p.id)}>
-        <span onDoubleClick={() => { if (!editMode) return; const n = window.prompt('Rename page', p.name); if (n) renamePage(p.id, n); }}>{p.name}</span>
-        {editMode && p.id === activePage && <><Pencil size={12} onClick={() => { const n = window.prompt('Rename page', p.name); if (n) renamePage(p.id, n); }} />{pages.length > 1 && <X size={13} onClick={(e) => { e.stopPropagation(); if (window.confirm(`Delete page "${p.name}" and its widgets?`)) deletePage(p.id); }} />}</>}
+        <span onDoubleClick={async () => { if (!editMode) return; const n = await prompt('Rename page', p.name); if (n != null && n !== '') renamePage(p.id, n); }}>{p.name}</span>
+        {editMode && p.id === activePage && <><Pencil size={12} onClick={async () => { const n = await prompt('Rename page', p.name); if (n != null && n !== '') renamePage(p.id, n); }} />{pages.length > 1 && <X size={13} onClick={async (e) => { e.stopPropagation(); if (await confirm(`Delete page "${p.name}" and its widgets?`)) deletePage(p.id); }} />}</>}
       </div>))}
       {editMode && <button className="ptab add" onClick={() => addPage()}><Plus size={13} /> Page</button>}
     </div>
@@ -68,18 +69,20 @@ export default function Canvas({ readOnly = false }) {
   const { config, editMode: storeEdit, setEditMode, selectedWidget, selectWidget, setLayout, duplicateWidget, removeWidget, resetCanvas, patchCanvas, rev } = useDashboardStore();
   const editMode = storeEdit && !readOnly; const { width, containerRef, mounted } = useContainerWidth();
   const cv = config.canvas; const page = cv.pages.find((p) => p.id === cv.activePage) || cv.pages[0];
+  const dia = useDialog();
   const narrow = readOnly && mounted && width < 720; // phones: one widget per row, in reading order
   const ordered = narrow ? [...page.widgets].sort((p, q) => p.pos.y - q.pos.y || p.pos.x - q.pos.x) : page.widgets;
   const layout = ordered.map((w, n) => (narrow ? { i: w.id, x: 0, y: n * 100, w: 4, h: w.pos.h, minW: 4, minH: 1 } : { i: w.id, x: w.pos.x, y: w.pos.y, w: w.pos.w, h: w.pos.h, ...(() => { const m = minSize(w, cv); return { minW: m.w, minH: m.h }; })() }));
   const canMove = editMode && !cv.locked && !readOnly;
   return (
     <div className={`canvas-wrap ${editMode ? 'editing' : ''}`}>
+      {dia.open && <Dialog open={dia.open} onClose={dia.close} kind={dia.kind} title={dia.title} message={dia.message} initialValue={dia.initialValue} />}
       <div className="canvas-bar">
-        <PageTabs />
+        <PageTabs confirm={dia.confirm} prompt={dia.prompt} />
         <div className="canvas-actions">
           {!readOnly && editMode && <><AddMenu />
             <button className="btn-secondary sm" onClick={() => patchCanvas((c) => ({ ...c, locked: !c.locked }))} title="Lock positions while still editing widget options">{cv.locked ? <Lock size={13} /> : <Unlock size={13} />} {cv.locked ? 'Locked' : 'Unlocked'}</button>
-            <button className="btn-secondary sm" onClick={() => { if (window.confirm('Reset to the auto-generated layout? Your widgets and pages will be replaced.')) resetCanvas(); }}><LayoutGrid size={13} /> Reset layout</button></>}
+            <button className="btn-secondary sm" onClick={async () => { if (await dia.confirm('Reset to the auto-generated layout? Your widgets and pages will be replaced.')) resetCanvas(); }}><LayoutGrid size={13} /> Reset layout</button></>}
           {!readOnly && <button className={`btn-${editMode ? 'primary' : 'secondary'} sm-btn`} onClick={() => setEditMode(!editMode)} data-testid="customize">{editMode ? <><Check size={14} /> Done</> : <><Settings2 size={14} /> Customize</>}</button>}
         </div>
       </div>

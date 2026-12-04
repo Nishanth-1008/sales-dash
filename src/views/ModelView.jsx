@@ -6,6 +6,7 @@ import { tableById } from '../engine/query';
 import { fmtNum } from '../engine/util';
 import KnowledgeGraph from '../components/model/KnowledgeGraph';
 import { COL_FORMATS } from '../components/explorer/DataTable';
+import { Dialog, useDialog } from '../ui/Dialog';
 
 const TABS = [['graph', 'Knowledge graph'], ['tables', 'Tables'], ['relationships', 'Relationships'], ['columns', 'Columns']];
 const Pick = ({ ds, v, set }) => (<><select value={v.table} onChange={(e) => set({ table: e.target.value, col: tableById(ds, e.target.value).cols[0].key })}>{ds.tables.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select><select value={v.col} onChange={(e) => set({ ...v, col: e.target.value })}>{tableById(ds, v.table).cols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></>);
@@ -28,6 +29,7 @@ function Tables({ ds, config, setConfig }) {
 
 function Relationships({ ds, config, setConfig }) {
   const rels = config.relationships; const rev = useDashboardStore((s) => s.rev);
+  const dia = useDialog();
   const upd = (id, patch) => setConfig({ relationships: rels.map((r) => (r.id === id ? { ...r, ...patch } : r)) });
   const name = (id) => tableById(ds, id)?.name || id;
   const [a, setA] = useState({ table: ds.tables[0].id, col: ds.tables[0].cols[0].key }); const [b, setB] = useState({ table: ds.tables[ds.tables.length - 1].id, col: ds.tables[ds.tables.length - 1].cols[0].key });
@@ -41,9 +43,10 @@ function Relationships({ ds, config, setConfig }) {
     if (!res?.ok) { setErr(res?.reason || 'Those columns cannot be joined.'); return; }
     setErr(''); upd(r.id, { many: { table: res.many.table.id, col: res.many.col.key }, one: { table: res.one.table.id, col: res.one.col.key }, cardinality: res.cardinality, matchedPct: res.stats.matchedPct, unmatchedRows: res.stats.unmatchedRows, source: 'manual' });
   };
-  const redetect = () => { if (!window.confirm('Reset detected relationships to what the workbook suggests? Manual ones stay.')) return; setConfig({ relationships: [...ds.relationships.map((r) => ({ ...r })), ...rels.filter((r) => r.source === 'manual')] }); };
+  const redetect = async () => { if (!(await dia.confirm('Reset detected relationships to what the workbook suggests? Manual ones stay.'))) return; setConfig({ relationships: [...ds.relationships.map((r) => ({ ...r })), ...rels.filter((r) => r.source === 'manual')] }); };
   const live = rels.filter((r) => !r.ignored), ignored = rels.filter((r) => r.ignored);
   return <>
+    {dia.open && <Dialog open={dia.open} onClose={dia.close} kind={dia.kind} title={dia.title} message={dia.message} initialValue={dia.initialValue} />}
     <div className="panel-head"><h3 className="sub" style={{ margin: 0 }}>Relationships</h3><div className="inline-ms"><button className="btn-secondary sm" onClick={redetect}><RotateCcw size={13} /> Re-detect</button></div></div>
     <p className="hint">Filters flow only through enabled relationships. A join is checked against the real values in both columns, never against matching names. Changing a column re-checks the join and refuses it when no valid join exists.</p>
     {err && <p className="hint err">{err}</p>}
