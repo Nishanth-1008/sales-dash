@@ -5,18 +5,17 @@ import 'react-resizable/css/styles.css';
 import { Settings2, Copy, Trash2, GripVertical, Plus, Lock, Unlock, LayoutGrid, Pencil, X, Check } from 'lucide-react';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { WIDGET_TYPES, minSize, widgetStyleVars } from '../../engine/canvas';
-import KpiWidget from '../widgets/KpiWidget';
-import Matrix from '../widgets/Matrix';
-import TargetComparison from '../widgets/TargetComparison';
-import DimChart from '../widgets/DimChart';
-import TrendPanel from '../widgets/TrendPanel';
-import DailyPanel from '../widgets/DailyPanel';
-import PeriodChart from '../widgets/PeriodChart';
-import ChartWidget from '../widgets/ChartWidget';
-import TableWidget from '../widgets/TableWidget';
-import TextWidget from '../widgets/TextWidget';
+import KpiWidget from '../panels/KpiWidget';
+import Matrix from '../panels/Matrix';
+import TargetComparison from '../panels/TargetComparison';
+import DimChart from '../panels/DimChart';
+import TrendPanel from '../panels/TrendPanel';
+import DailyPanel from '../panels/DailyPanel';
+import PeriodChart from '../panels/PeriodChart';
+import ChartWidget from '../panels/ChartWidget';
+import TableWidget from '../panels/TableWidget';
+import TextWidget from '../panels/TextWidget';
 import WidgetSettings from './WidgetSettings';
-import Dialog from '../../ui/Dialog';
 
 const RENDER = { kpi: KpiWidget, matrix: Matrix, target: TargetComparison, dim: DimChart, chart: ChartWidget, trend: TrendPanel, daily: DailyPanel, period: PeriodChart, table: TableWidget, text: TextWidget };
 
@@ -43,20 +42,16 @@ export function defaultWidgetCfg(type, ds, config) {
 
 function PageTabs() {
   const { config, editMode, setActivePage, addPage, renamePage, deletePage } = useDashboardStore();
-  const [pageDialog, setPageDialog] = useState(null);
   const { pages, activePage } = config.canvas;
   if (pages.length < 2 && !editMode) return null;
   return (
-    <>
-      <div className="page-tabs">{pages.map((p) => (
-        <div key={p.id} className={`ptab ${p.id === activePage ? 'on' : ''}`} onClick={() => setActivePage(p.id)}>
-          <span onDoubleClick={() => { if (!editMode) return; setPageDialog({ type: 'prompt', title: 'Rename page', message: 'Enter new name:', placeholder: p.name, pageId: p.id, onConfirm: (n) => { if (n) renamePage(p.id, n); setPageDialog(null); }, onCancel: () => setPageDialog(null) }); }}>{p.name}</span>
-          {editMode && p.id === activePage && <><Pencil size={12} onClick={() => setPageDialog({ type: 'prompt', title: 'Rename page', message: 'Enter new name:', placeholder: p.name, pageId: p.id, onConfirm: (n) => { if (n) renamePage(p.id, n); setPageDialog(null); }, onCancel: () => setPageDialog(null) })} />{pages.length > 1 && <X size={13} onClick={(e) => { e.stopPropagation(); setPageDialog({ type: 'confirm', title: 'Delete page', message: `Delete page "${p.name}" and its widgets?`, pageId: p.id, onConfirm: () => { deletePage(p.id); setPageDialog(null); }, onCancel: () => setPageDialog(null) }); }} />}</>}
-        </div>))}
-        {editMode && <button className="ptab add" onClick={() => addPage()}><Plus size={13} /> Page</button>}
-      </div>
-      {pageDialog && <Dialog open type={pageDialog.type} title={pageDialog.title} message={pageDialog.message} placeholder={pageDialog.placeholder} onConfirm={pageDialog.onConfirm} onCancel={pageDialog.onCancel} onClose={() => setPageDialog(null)} />}
-    </>
+    <div className="page-tabs">{pages.map((p) => (
+      <div key={p.id} className={`ptab ${p.id === activePage ? 'on' : ''}`} onClick={() => setActivePage(p.id)}>
+        <span onDoubleClick={() => { if (!editMode) return; const n = window.prompt('Rename page', p.name); if (n) renamePage(p.id, n); }}>{p.name}</span>
+        {editMode && p.id === activePage && <><Pencil size={12} onClick={() => { const n = window.prompt('Rename page', p.name); if (n) renamePage(p.id, n); }} />{pages.length > 1 && <X size={13} onClick={(e) => { e.stopPropagation(); if (window.confirm(`Delete page "${p.name}" and its widgets?`)) deletePage(p.id); }} />}</>}
+      </div>))}
+      {editMode && <button className="ptab add" onClick={() => addPage()}><Plus size={13} /> Page</button>}
+    </div>
   );
 }
 
@@ -74,7 +69,6 @@ export default function Canvas({ readOnly = false }) {
   const editMode = storeEdit && !readOnly; const { width, containerRef, mounted } = useContainerWidth();
   const cv = config.canvas; const page = cv.pages.find((p) => p.id === cv.activePage) || cv.pages[0];
   const narrow = readOnly && mounted && width < 720; // phones: one widget per row, in reading order
-  const [resetDialog, setResetDialog] = useState(null);
   const ordered = narrow ? [...page.widgets].sort((p, q) => p.pos.y - q.pos.y || p.pos.x - q.pos.x) : page.widgets;
   const layout = ordered.map((w, n) => (narrow ? { i: w.id, x: 0, y: n * 100, w: 4, h: w.pos.h, minW: 4, minH: 1 } : { i: w.id, x: w.pos.x, y: w.pos.y, w: w.pos.w, h: w.pos.h, ...(() => { const m = minSize(w, cv); return { minW: m.w, minH: m.h }; })() }));
   const canMove = editMode && !cv.locked && !readOnly;
@@ -85,7 +79,7 @@ export default function Canvas({ readOnly = false }) {
         <div className="canvas-actions">
           {!readOnly && editMode && <><AddMenu />
             <button className="btn-secondary sm" onClick={() => patchCanvas((c) => ({ ...c, locked: !c.locked }))} title="Lock positions while still editing widget options">{cv.locked ? <Lock size={13} /> : <Unlock size={13} />} {cv.locked ? 'Locked' : 'Unlocked'}</button>
-            <button className="btn-secondary sm" onClick={() => setResetDialog({ type: 'confirm', title: 'Reset layout', message: 'Reset to the auto-generated layout? Your widgets and pages will be replaced.', onConfirm: () => { resetCanvas(); setResetDialog(null); }, onCancel: () => setResetDialog(null) })}><LayoutGrid size={13} /> Reset layout</button></>}
+            <button className="btn-secondary sm" onClick={() => { if (window.confirm('Reset to the auto-generated layout? Your widgets and pages will be replaced.')) resetCanvas(); }}><LayoutGrid size={13} /> Reset layout</button></>}
           {!readOnly && <button className={`btn-${editMode ? 'primary' : 'secondary'} sm-btn`} onClick={() => setEditMode(!editMode)} data-testid="customize">{editMode ? <><Check size={14} /> Done</> : <><Settings2 size={14} /> Customize</>}</button>}
         </div>
       </div>
@@ -106,7 +100,6 @@ export default function Canvas({ readOnly = false }) {
         {!page.widgets.length && <div className="panel empty-canvas">{readOnly ? 'This page has no content yet.' : editMode ? 'This page is empty. Use “Add widget” to place KPIs, charts, matrices or tables.' : 'This page has no widgets. Click Customize to add some.'}</div>}
       </div>
       {editMode && !readOnly && <WidgetSettings />}
-      {resetDialog && <Dialog open type={resetDialog.type} title={resetDialog.title} message={resetDialog.message} onConfirm={resetDialog.onConfirm} onCancel={resetDialog.onCancel} onClose={() => setResetDialog(null)} />}
     </div>
   );
 }

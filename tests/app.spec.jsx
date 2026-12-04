@@ -14,7 +14,7 @@ beforeAll(() => {
 import App from '../src/App';
 import { useDashboardStore } from '../src/store/dashboardStore';
 import { computeSelection } from '../src/engine/query';
-import { defaultWidgetCfg } from '../src/features/canvas/Canvas';
+import { defaultWidgetCfg } from '../src/components/canvas/Canvas';
 import { WIDGET_TYPES } from '../src/engine/canvas';
 import { fmtNum, setFmt } from '../src/engine/util';
 

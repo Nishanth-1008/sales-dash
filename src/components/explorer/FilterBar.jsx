@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { Plus, Eraser } from 'lucide-react';
-import MultiSelect from '../../ui/MultiSelect';
+import MultiSelect from '../common/MultiSelect';
 import { useDashboardStore } from '../../store/dashboardStore';
 import { distinctValues, tableById } from '../../engine/query';
 import { keyOf } from '../../engine/util';

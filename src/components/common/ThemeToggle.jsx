@@ -1,7 +1,7 @@
 import React, { useEffect } from 'react';
 import { Sun, Moon, Monitor } from 'lucide-react';
-import { useDashboardStore } from '../store/dashboardStore';
-import { resolveDark } from '../engine/theme';
+import { useDashboardStore } from '../../store/dashboardStore';
+import { resolveDark } from '../../engine/theme';
 
 const NEXT = { light: 'dark', dark: 'system', system: 'light' };
 /** Applies theme colours and the light/dark attribute to <html>. Mount once per app shell. */
