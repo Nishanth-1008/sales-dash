@@ -68,17 +68,107 @@ function Numbers({ config, setConfig }) {
     <p className="hint">Preview: {fmtNum(1234567.891)} · {fmtNum(42.5678)} · {fmtNum(0.0456)} · {(67.0345).toFixed(FMT.pct)}%</p>
   </>;
 }
-function Measures({ ds, config, setConfig, pt }) {
-  const [nid, setNid] = useState(''); const numCols = pt.cols.filter((c) => c.type === 'number');
-  const setMeasure = (id, key) => { const next = { ...config.measures }; if (!key) delete next[id]; else next[id] = { table: pt.id, col: key, label: pt.cols.find((c) => c.key === key).label }; setConfig({ measures: next }); };
+const CORE_MEASURES = [['target', 'Target'], ['actual', 'Actual / current MTD'], ['ly', 'Last-year MTD'], ['l3m', 'L3M']];
+const CORE_IDS = new Set(CORE_MEASURES.map(([id]) => id));
+const slugId = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_+|_+$/g, '').replace(/^(\d)/, '_$1');
+
+function Measures({ config, setConfig, pt }) {
+  const numCols = pt.cols.filter((c) => c.type === 'number');
+  const [mCol, setMCol] = useState('');
+  const [mId, setMId] = useState('');
+  const [nLabel, setNLabel] = useState('');
+  const [nid, setNid] = useState('');
+  const [nFormula, setNFormula] = useState('');
+  const [nFormat, setNFormat] = useState('number');
+  const [nidTouched, setNidTouched] = useState(false);
+
+  const setMeasure = (id, key) => {
+    const next = { ...config.measures };
+    if (!key) delete next[id];
+    else next[id] = { table: pt.id, col: key, label: pt.cols.find((c) => c.key === key)?.label || id };
+    setConfig({ measures: next });
+  };
+
+  const customMeasures = Object.entries(config.measures || {}).filter(([id]) => !CORE_IDS.has(id));
+  const mIdValid = mId && !/^\d/.test(mId) && !(mId in (config.measures || {})) && !config.metrics.some((m) => m.id === mId) && !(mId in (config.params || {}));
+  const nIdValid = nid && !/^\d/.test(nid) && !config.metrics.some((m) => m.id === nid) && !(nid in (config.measures || {})) && !(nid in (config.params || {}));
+
+  const addMeasure = () => {
+    if (!mCol || !mIdValid) return;
+    setMeasure(mId, mCol);
+    setMCol('');
+    setMId('');
+  };
+
+  const addMetric = () => {
+    if (!nIdValid) return;
+    setConfig({
+      metrics: [...config.metrics, { id: nid, label: nLabel.trim() || nid, formula: nFormula.trim() || 'actual', format: nFormat, confirmed: true }],
+    });
+    setNLabel('');
+    setNid('');
+    setNFormula('');
+    setNFormat('number');
+    setNidTouched(false);
+  };
+
+  const varList = [...Object.keys(config.measures || {}), 'daysInMonth', 'daysElapsed', ...config.metrics.map((m) => m.id)];
+
   return <>
     <div className="panel-head"><h2>Measures (column mapping)</h2><span className="hint">Variables for formulas. Detected automatically from <b>{pt.name}</b>.</span></div>
-    <div className="form-grid">{[['target', 'Target'], ['actual', 'Actual / current MTD'], ['ly', 'Last-year MTD'], ['l3m', 'L3M']].map(([id, lab]) => <Row key={id} label={<>{lab} <code>{id}</code></>}><select value={config.measures[id]?.col || ''} onChange={(e) => setMeasure(id, e.target.value)}><option value="">— not mapped —</option>{numCols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}</select></Row>)}</div>
+    <div className="form-grid measure-grid">
+      {CORE_MEASURES.map(([id, lab]) => (
+        <Row key={id} label={<>{lab} <code>{id}</code></>}>
+          <select value={config.measures[id]?.col || ''} onChange={(e) => setMeasure(id, e.target.value)}>
+            <option value="">— not mapped —</option>
+            {numCols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </select>
+        </Row>
+      ))}
+      {customMeasures.map(([id, m]) => (
+        <Row key={id} label={<span className="measure-custom-label"><span>{m.label || id} <code>{id}</code></span><button type="button" className="chip-x" title="Remove measure" onClick={() => setMeasure(id, '')}>×</button></span>}>
+          <select value={m.col || ''} onChange={(e) => setMeasure(id, e.target.value)}>
+            {numCols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+          </select>
+        </Row>
+      ))}
+    </div>
+
+    <div className="add-measure-bar">
+      <select value={mCol} onChange={(e) => { const v = e.target.value; setMCol(v); const col = numCols.find((c) => c.key === v); if (col && !mId) setMId(slugId(col.label)); }}>
+        <option value="">Add measure from column…</option>
+        {numCols.map((c) => <option key={c.key} value={c.key}>{c.label}</option>)}
+      </select>
+      <input placeholder="variable_id" value={mId} onChange={(e) => setMId(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} />
+      <button type="button" className="btn-secondary" disabled={!mCol || !mIdValid} onClick={addMeasure}>+ Add measure</button>
+    </div>
+
     <h3 className="sub">Metric formulas</h3>
-    <p className="hint">Variables: measure ids above, <code>daysInMonth</code>, <code>daysElapsed</code>, other metric ids. Functions: max, min, abs, round, iff. A metric whose inputs are missing shows "N/A" with the reason.</p>
-    <div className="table-wrap"><table><thead><tr><th>Label</th><th>Id</th><th>Formula</th><th>Format</th><th>Definition</th><th /></tr></thead><tbody>{config.metrics.map((m) => <FormulaRow key={m.id} m={m} config={config} setConfig={setConfig} />)}</tbody></table></div>
-    <div className="rel-form"><input placeholder="new_metric_id" value={nid} onChange={(e) => setNid(e.target.value.replace(/[^A-Za-z0-9_]/g, ''))} /><button className="btn-secondary" disabled={!nid || /^\d/.test(nid) || config.metrics.some((m) => m.id === nid) || nid in config.measures || nid in config.params} onClick={() => { setConfig({ metrics: [...config.metrics, { id: nid, label: nid, formula: 'actual', format: 'number', confirmed: true }] }); setNid(''); }}>Add metric</button></div>
-    <p className="hint">CR and RR are company-specific. They start with the definitions from the previous dashboard version (flagged "unconfirmed") — edit them to match your business rule.</p>
+    <div className="var-chips" title="Click a variable to insert it into the new metric formula">
+      <span className="hint">Variables:</span>
+      {varList.map((v) => (
+        <button key={v} type="button" className="var-chip" onClick={() => setNFormula((f) => (f ? `${f} ${v}` : v))}>
+          <code>{v}</code>
+        </button>
+      ))}
+    </div>
+    <p className="hint">Functions: <code>max</code>, <code>min</code>, <code>abs</code>, <code>round</code>, <code>iff</code>. A metric whose inputs are missing shows &ldquo;N/A&rdquo; with the reason.</p>
+
+    <div className="table-wrap formula-table"><table><thead><tr><th>Label</th><th>Id</th><th>Formula</th><th>Format</th><th>Definition</th><th /></tr></thead><tbody>{config.metrics.map((m) => <FormulaRow key={m.id} m={m} config={config} setConfig={setConfig} />)}</tbody></table></div>
+
+    <div className="metric-add-bar">
+      <input placeholder="Metric label (e.g. Net Margin)" value={nLabel} onChange={(e) => { const v = e.target.value; setNLabel(v); if (!nidTouched) setNid(slugId(v)); }} />
+      <input placeholder="metric_id" value={nid} onChange={(e) => { setNidTouched(true); setNid(e.target.value.replace(/[^A-Za-z0-9_]/g, '')); }} />
+      <input className="metric-formula-in" placeholder="Formula (e.g. actual / target * 100)" value={nFormula} onChange={(e) => setNFormula(e.target.value)} />
+      <select value={nFormat} onChange={(e) => setNFormat(e.target.value)}>
+        <option value="number">number</option>
+        <option value="percent">percent</option>
+        <option value="currency">currency</option>
+        <option value="integer">integer</option>
+      </select>
+      <button type="button" className="btn-primary sm" disabled={!nIdValid} onClick={addMetric}>+ Add metric</button>
+    </div>
+    <p className="hint">CR and RR are company-specific. They start with the definitions from the previous dashboard version (flagged &ldquo;unconfirmed&rdquo;) — edit them to match your business rule.</p>
   </>;
 }
 function Filters({ ds, config, setConfig }) {

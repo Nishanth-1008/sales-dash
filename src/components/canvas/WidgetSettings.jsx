@@ -39,7 +39,10 @@ export default function WidgetSettings() {
       <Num label="Value size (px)" min={14} max={96} value={c.valueSize} ph="automatic" onChange={(v) => set({ valueSize: v })} />
       <Sel label="Align" value={c.align || ''} onChange={(v) => set({ align: v })} options={[{ value: '', label: 'Centre' }, { value: 'left', label: 'Left' }, { value: 'right', label: 'Right' }]} />
       <F label="Note under the value" wide><input value={c.note || ''} onChange={(e) => set({ note: e.target.value })} /></F><Chk label="Hide the detail line" value={c.hideSub} onChange={(v) => set({ hideSub: v })} /></>; break;
-    case 'matrix': { const all = [...Object.keys(config.measures).map((k) => ({ value: k, label: config.measures[k].label })), ...config.metrics.map((m) => ({ value: m.id, label: m.label }))];
+    case 'matrix': {
+      const mappedKeys = new Set(Object.values(config.measures || {}).map((m) => m.col));
+      const extraCols = (T?.cols || []).filter((col) => col.type === 'number' && !mappedKeys.has(col.key)).map((col) => ({ value: `col:${col.key}`, label: col.label }));
+      const all = [...Object.keys(config.measures).map((k) => ({ value: k, label: config.measures[k].label })), ...config.metrics.map((m) => ({ value: m.id, label: m.label })), ...extraCols];
       body = <><F label="Row dimension"><MultiSelect single minimal label="" options={dimCols(T).filter((o) => T.cols.find((x) => x.key === o.value).role === 'dimension')} selected={c.dims?.[0] ? [c.dims[0]] : []} onChange={(v) => v[0] && set({ dims: [v[0], ...(c.dims?.[1] && c.dims[1] !== v[0] ? [c.dims[1]] : [])] })} /></F>
         <F label="Then by"><MultiSelect single minimal label="" options={[{ value: '', label: '(none)' }, ...dimCols(T).filter((o) => o.value !== c.dims?.[0] && T.cols.find((x) => x.key === o.value).role === 'dimension')]} selected={[c.dims?.[1] || '']} onChange={(v) => set({ dims: v[0] ? [c.dims[0], v[0]] : [c.dims[0]] })} /></F>
         <F label="Columns" wide><MultiSelect minimal label="" options={all} selected={c.cols || defaultMatrixCols(config)} onChange={(v) => set({ cols: v })} /></F></>; break; }

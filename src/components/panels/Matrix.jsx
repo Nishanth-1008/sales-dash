@@ -19,7 +19,14 @@ export default function Matrix({ w }) {
   const [d1, d2] = dims.filter((d) => t.cols.some((c) => c.key === d));
   const sel = useSelection(dims.map((d) => ({ table: t.id, col: d })));
   const totals = useMetrics(useSelection());
-  const mc = measureCols(config, t);
+  const baseMc = measureCols(config, t);
+  const mc = { ...baseMc };
+  (colsCfg || []).forEach((c) => {
+    if (typeof c === 'string' && c.startsWith('col:')) {
+      const key = c.slice(4);
+      if (t.cols.some((col) => col.key === key)) mc[c] = key;
+    }
+  });
   const ids = Object.keys(mc);
   const [sort, setSort] = useState({ key: 'actual', dir: -1 }); const [open, setOpen] = useState({});
   const showCols = (colsCfg || defaultMatrixCols(config)).filter((c) => ids.includes(c) || config.metrics.some((m) => m.id === c));
@@ -37,7 +44,7 @@ export default function Matrix({ w }) {
     return top.map((r) => ({ ...r, children: child?.get(r.key) || [] }));
   }, [sel, t, ids.join(), sort, d1, d2, config]); // eslint-disable-line
   const maxActual = Math.max(1, ...rows.map((r) => r.vals[ids.indexOf('actual')] || 0));
-  const label = (id) => config.measures?.[id]?.label || config.metrics.find((m) => m.id === id)?.label || id;
+  const label = (id) => config.measures?.[id]?.label || config.metrics.find((m) => m.id === id)?.label || (id.startsWith('col:') ? t.cols.find((c) => c.key === id.slice(4))?.label : null) || id;
   const dimOpts = t.cols.filter((c) => c.role === 'dimension').map((c) => ({ value: c.key, label: c.label }));
   const cur1 = filters[t.id]?.[d1]?.values || [], cur2 = d2 ? filters[t.id]?.[d2]?.values || [] : [];
   const th = (key) => <th key={key} onClick={() => setSort((s) => ({ key, dir: s.key === key ? -s.dir : -1 }))} className="sortable">{label(key)}{sort.key === key ? (sort.dir < 0 ? ' ▼' : ' ▲') : ''}</th>;
@@ -50,7 +57,7 @@ export default function Matrix({ w }) {
       {!ids.length ? <div className="no-data">No target/actual columns mapped — see Settings → Measures.</div> : !d1 ? <div className="no-data">Choose a row dimension.</div> : (
         <div className="table-wrap"><table><thead><tr><th onClick={() => setSort((s) => ({ key: 'name', dir: s.key === 'name' ? -s.dir : -1 }))} className="sortable">{t.cols.find((c) => c.key === d1)?.label}</th>{showCols.map(th)}</tr></thead>
           <tbody>
-            <tr className="total-row"><td>Total</td>{showCols.map((id) => <td key={id}>{isMetric(id) ? <span style={ruleStyle(config, id, totals[id]?.value)}>{fmtMetric(totals[id], config)}</span> : fmtVal(totals[id]?.value, config)}</td>)}</tr>
+            <tr className="total-row"><td>Total</td>{showCols.map((id) => <td key={id}>{isMetric(id) ? <span style={ruleStyle(config, id, totals[id]?.value)}>{fmtMetric(totals[id], config)}</span> : fmtVal(id.startsWith('col:') ? rows.reduce((s, r) => s + (r.vals[ids.indexOf(id)] || 0), 0) : totals[id]?.value, config)}</td>)}</tr>
             {rows.map((r) => (
               <React.Fragment key={r.key}>
                 <tr className={cur1.includes(r.key) ? 'row-selected' : ''} onClick={(e) => toggle(t.id, d1, r.key, e.ctrlKey || e.metaKey || e.shiftKey)} style={{ cursor: 'pointer' }}>
