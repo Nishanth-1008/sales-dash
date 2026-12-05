@@ -75,17 +75,17 @@ export default function Canvas({ readOnly = false }) {
   // desktop 48-cols. Derived positions (not a stacked copy) come from derivePhone/deriveTablet
   // via applyBreakpointOverrides, which also applies any explicit per-breakpoint overrides.
   const bp = width < 720 ? 'phone' : width < 1100 ? 'tablet' : 'desktop';
-  const narrow = mounted && bp !== 'desktop';
+  const narrow = readOnly && mounted && bp !== 'desktop';
 
   let work = cv;
-  if (narrow) work = applyBreakpointOverrides(cv, bp);
+  if (readOnly && mounted && bp !== 'desktop') work = applyBreakpointOverrides(cv, bp);
   const page = work.pages.find((p) => p.id === cv.activePage) || work.pages[0];
   const cols = narrow ? BREAKPOINTS[bp] : cv.cols;
   const layout = page.widgets.map((w) => {
     const m = minSize(w, { cols, margin: cv.margin, rowHeight: cv.rowHeight });
     return { i: w.id, x: w.pos.x, y: w.pos.y, w: w.pos.w, h: w.pos.h, minW: m.w, minH: m.h };
   });
-  const canMove = editMode && !cv.locked && !readOnly && !narrow;
+  const canMove = editMode && !cv.locked && !readOnly;
   return (
     <div className={`canvas-wrap ${editMode ? 'editing' : ''}`}>
       {dia.open && <Dialog open={dia.open} onClose={dia.close} kind={dia.kind} title={dia.title} message={dia.message} initialValue={dia.initialValue} />}
@@ -101,7 +101,7 @@ export default function Canvas({ readOnly = false }) {
       {editMode && <div className="edit-hint">Drag a widget by its header and resize from the bottom-right corner. Click a widget to edit it on the right; text blocks can be typed into directly. Charts do not filter while editing. Widgets cannot shrink below the size that fits their content.</div>}
       <div ref={containerRef} className="canvas-grid">
         {mounted && (
-          <ReactGridLayout width={width} layout={layout} gridConfig={{ cols, rowHeight: cv.rowHeight, margin: [cv.margin, cv.margin], containerPadding: [0, 0] }} dragConfig={{ enabled: canMove, handle: '.widget-drag' }} resizeConfig={{ enabled: canMove }} compactor={verticalCompactor} onLayoutChange={readOnly || narrow ? undefined : setLayout}>
+          <ReactGridLayout width={width} layout={layout} gridConfig={{ cols, rowHeight: cv.rowHeight, margin: [cv.margin, cv.margin], containerPadding: [0, 0] }} dragConfig={{ enabled: canMove, handle: '.widget-drag' }} resizeConfig={{ enabled: canMove }} compactor={verticalCompactor} onLayoutChange={readOnly ? undefined : setLayout}>
             {page.widgets.map((w) => {
               const R = RENDER[w.type]; if (!R) return <div key={w.id} />;
               return (

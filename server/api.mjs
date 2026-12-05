@@ -137,7 +137,9 @@ export async function handleApi(req, res) {
     if (mm && m === 'GET') {
       const { rows } = await db.query('SELECT * FROM views WHERE slug = $1 AND published = 1', [decodeURIComponent(mm[1])]);
       const r = rows[0];
-      return r ? json(res, 200, rowToView(r)) : json(res, 404, { error: 'This view does not exist or is not published.' }), true;
+      if (!r) return json(res, 404, { error: 'This view does not exist or is not published.' }), true;
+      res.setHeader('Cache-Control', 'no-store');
+      return json(res, 200, rowToView(r)), true;
     }
     mm = p.match(/^\/api\/public\/views\/([^/]+)\/data$/);
     if (mm && m === 'GET') {
@@ -150,6 +152,7 @@ export async function handleApi(req, res) {
       if (!snapRow) return json(res, 404, { error: 'No data available for this view.' }), true;
       const parsed = decodeSnapshot(Buffer.from(snapRow.snapshot));
       const projected = projectSnapshotForView(parsed, spec);
+      res.setHeader('Cache-Control', 'no-store');
       return json(res, 200, projected), true;
     }
     mm = p.match(/^\/api\/workbooks\/([\w-]+)$/);
@@ -326,7 +329,7 @@ export async function handleApi(req, res) {
     }
 
     if (p === '/api/config' && m === 'GET') {
-      const sig = u.searchParams.get('signature');
+      const sig = url.searchParams.get('signature');
       if (!sig) return json(res, 400, { error: 'signature required' }), true;
       let row = (await db.query('SELECT measures, metrics, updated_at FROM dashboard_configs WHERE signature = $1', [sig])).rows[0];
       if (!row) row = (await db.query('SELECT measures, metrics, updated_at FROM dashboard_configs ORDER BY updated_at DESC LIMIT 1')).rows[0];

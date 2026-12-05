@@ -50,7 +50,7 @@ function Editor({ initial, onClose }) {
 }
 
 export default function ViewsView() {
-  const { views, viewsBusy, loadViews, patchView, deleteView, saveViewFromCurrent, setConfig } = useDatasetStore(); const notify = useSessionStore((s) => s.notify); const setView = useDashboardStore((s) => s.setView);
+  const { views, viewsBusy, config, loadViews, patchView, deleteView, saveViewFromCurrent, setConfig } = useDatasetStore(); const notify = useSessionStore((s) => s.notify); const setView = useDashboardStore((s) => s.setView);
   const [edit, setEdit] = useState(null);
   const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);
@@ -69,7 +69,9 @@ export default function ViewsView() {
     if (!res.isConfirmed) return;
     try {
       const f = fromView(v);
-      await saveViewFromCurrent({ ...f, useCurrentFilters: f.useCurrentFilters, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } });
+      const curPageIds = config?.canvas?.pages?.map((p) => p.id) || f.pageIds;
+      const curFilterIds = config?.filters?.map(fk) || f.filterIds;
+      await saveViewFromCurrent({ ...f, pageIds: curPageIds, useCurrentFilters: f.useCurrentFilters, options: { filterIds: curFilterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } });
       notify(`Updated “${v.name}” from current dashboard.`);
     } catch (e) { notify(e.message); }
   };

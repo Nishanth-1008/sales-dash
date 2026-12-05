@@ -371,18 +371,23 @@ function projectSnapshotForView(parsedWorkbook, spec) {
       usedTables.add(t);
     }
   };
-  for (const m of Object.values(spec.config.measures || {})) if (m && m.table) {
-    usedTables.add(m.table);
-    add(m.table, m.col);
+  for (const m of Object.values(spec.config.measures || {})) if (m && (m.table || ptId)) {
+    add(m.table || ptId, m.col);
+  }
+  for (const f of spec.config.filters || []) if (f && f.col) add(f.table || ptId, f.col);
+  for (const r of spec.config.relationships || []) {
+    if (r?.many) add(r.many.table, r.many.col);
+    if (r?.one) add(r.one.table, r.one.col);
   }
   for (const p of pages) {
     for (const w of p.widgets || []) {
       const c = w.cfg || {};
-      if (c.table) usedTables.add(c.table);
-      [c.col, c.dim, c.x, c.split, c.y].forEach((k) => add(c.table, k));
-      (c.dims || []).forEach((k) => add(c.table, k));
-      (c.measures || []).forEach((m) => m && m.col && add(c.table, m.col));
-      (c.cols || []).forEach((k) => add(c.table, k));
+      const tbl = c.table || ptId;
+      if (tbl) usedTables.add(tbl);
+      [c.col, c.dim, c.x, c.split, c.y].forEach((k) => add(tbl, k));
+      (c.dims || []).forEach((k) => add(tbl, k));
+      (c.measures || []).forEach((m) => m && m.col && add(tbl, m.col));
+      (c.cols || []).forEach((k) => add(tbl, typeof k === "string" && k.startsWith("col:") ? k.slice(4) : k));
     }
   }
   const tables = (parsedWorkbook.tables || []).map((t) => {
@@ -956,7 +961,9 @@ async function handleApi(req, res) {
     if (mm && m === "GET") {
       const { rows } = await db.query("SELECT * FROM views WHERE slug = $1 AND published = 1", [decodeURIComponent(mm[1])]);
       const r = rows[0];
-      return r ? json(res, 200, rowToView(r)) : json(res, 404, { error: "This view does not exist or is not published." }), true;
+      if (!r) return json(res, 404, { error: "This view does not exist or is not published." }), true;
+      res.setHeader("Cache-Control", "no-store");
+      return json(res, 200, rowToView(r)), true;
     }
     mm = p.match(/^\/api\/public\/views\/([^/]+)\/data$/);
     if (mm && m === "GET") {
@@ -969,6 +976,7 @@ async function handleApi(req, res) {
       if (!snapRow) return json(res, 404, { error: "No data available for this view." }), true;
       const parsed = decodeSnapshot(Buffer.from(snapRow.snapshot));
       const projected = projectSnapshotForView(parsed, spec);
+      res.setHeader("Cache-Control", "no-store");
       return json(res, 200, projected), true;
     }
     mm = p.match(/^\/api\/workbooks\/([\w-]+)$/);
@@ -1137,7 +1145,7 @@ async function handleApi(req, res) {
       }), true;
     }
     if (p === "/api/config" && m === "GET") {
-      const sig = u.searchParams.get("signature");
+      const sig = url.searchParams.get("signature");
       if (!sig) return json(res, 400, { error: "signature required" }), true;
       let row = (await db.query("SELECT measures, metrics, updated_at FROM dashboard_configs WHERE signature = $1", [sig])).rows[0];
       if (!row) row = (await db.query("SELECT measures, metrics, updated_at FROM dashboard_configs ORDER BY updated_at DESC LIMIT 1")).rows[0];

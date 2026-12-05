@@ -29,7 +29,7 @@ export default function PublicApp({ slug, previewId }) {
   useAppearance();
   const opt = publicView?.spec?.options || {};
   if (error) return <div className="center-screen"><div className="panel err-panel"><h2>This view is not available</h2><p>{error}</p><a className="link-btn" href="#/">Back to the start</a></div></div>;
-  if (!dataset || loading) return <div className="center-screen"><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div>;
+  if (!dataset || !publicView || loading) return <div className="center-screen"><div className="loading-screen-brand"><img src="/blue_angels.jpeg" alt="Logo" className="loading-logo" /><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div></div>;
   const th = config.theme;
   return (
     <div className={`app-shell public ${th?.density === 'compact' ? 'compact-density' : ''} ${th?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>

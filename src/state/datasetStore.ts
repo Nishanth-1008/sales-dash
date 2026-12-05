@@ -315,6 +315,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   deleteView: async (id) => { try { await api.deleteView(id); await get().loadViews(); } catch (e: any) { notify(e.message); } },
   loadPublic: async ({ slug, previewId }) => {
     useSessionStore.getState().setMode('public');
+    set({ loading: true, error: null, loadingMsg: 'Loading view…' });
     try {
       const view = previewId ? await api.getView(previewId) : await api.getPublic(slug!);
       // P3-T2: viewers download the projected snapshot (tables/columns the view uses), never the xlsx.

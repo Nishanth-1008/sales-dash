@@ -28,15 +28,22 @@ export function projectSnapshotForView(parsedWorkbook, spec) {
   if (ptId) usedTables.add(ptId);
   const add = (t, c) => { if (t && c) { const s = usedCols.get(t) || new Set(); s.add(c); usedCols.set(t, s); usedTables.add(t); } };
   // configured measure columns on the primary table
-  for (const m of Object.values(spec.config.measures || {})) if (m && m.table) { usedTables.add(m.table); add(m.table, m.col); }
+  for (const m of Object.values(spec.config.measures || {})) if (m && (m.table || ptId)) { add(m.table || ptId, m.col); }
+  // configured filters and relationships
+  for (const f of spec.config.filters || []) if (f && f.col) add(f.table || ptId, f.col);
+  for (const r of spec.config.relationships || []) {
+    if (r?.many) add(r.many.table, r.many.col);
+    if (r?.one) add(r.one.table, r.one.col);
+  }
   for (const p of pages) {
     for (const w of p.widgets || []) {
       const c = w.cfg || {};
-      if (c.table) usedTables.add(c.table);
-      [c.col, c.dim, c.x, c.split, c.y].forEach((k) => add(c.table, k));
-      (c.dims || []).forEach((k) => add(c.table, k));
-      (c.measures || []).forEach((m) => m && m.col && add(c.table, m.col));
-      (c.cols || []).forEach((k) => add(c.table, k));
+      const tbl = c.table || ptId;
+      if (tbl) usedTables.add(tbl);
+      [c.col, c.dim, c.x, c.split, c.y].forEach((k) => add(tbl, k));
+      (c.dims || []).forEach((k) => add(tbl, k));
+      (c.measures || []).forEach((m) => m && m.col && add(tbl, m.col));
+      (c.cols || []).forEach((k) => add(tbl, typeof k === 'string' && k.startsWith('col:') ? k.slice(4) : k));
     }
   }
   const tables = (parsedWorkbook.tables || []).map((t) => {

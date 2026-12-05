@@ -26,9 +26,10 @@ export default defineConfig({
         runtimeCaching: [
           {
             urlPattern: /^\/api\/public\/.*/,
-            handler: 'CacheFirst',
+            handler: 'NetworkFirst',
             options: {
               cacheName: 'south-mt-public-api',
+              networkTimeoutSeconds: 3,
               expiration: { maxEntries: 50, maxAgeSeconds: 7 * 24 * 60 * 60 },
             },
           },
