@@ -38,7 +38,7 @@ export default function Header({ onOpenAi }) {
   const { config, dataset, setUploadOpen, refresh, resetDashboard, loading } = useDatasetStore(); const setView = useDashboardStore((s) => s.setView);
   return (
     <header className="topbar">
-      <div className="brand"><div className="dabur-mark">✺<small>Dabur</small></div><span>Modern<br />Trade</span></div>
+      <div className="brand"><img src="/blue_angels.jpeg" alt="Blue Angels logo" className="brand-logo" /><span>Modern<br />Trade</span></div>
       <div className="topbar-center"><h1 title={config.title}>{config.title}</h1>
         <div className="meta-bar"><span className="user-tag" title={`${dataset.sheets.length} sheets · ${dataset.tables.length} tables`}>{dataset.fileName}</span><span className="sync-tag">Loaded {new Date(dataset.loadedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</span></div></div>
       <SearchBox />

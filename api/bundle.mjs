@@ -81,6 +81,13 @@ async function getDb() {
       );
       CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
 
+      CREATE TABLE IF NOT EXISTS dashboard_configs (
+        signature TEXT PRIMARY KEY,
+        measures JSONB NOT NULL DEFAULT '{}'::jsonb,
+        metrics JSONB NOT NULL DEFAULT '[]'::jsonb,
+        updated_at BIGINT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS processing_jobs (
         id TEXT PRIMARY KEY,
         workbook_id TEXT REFERENCES workbooks(id),
@@ -1128,6 +1135,23 @@ async function handleApi(req, res) {
         businessDate: row.business_date,
         parsed: decodeSnapshot(Buffer.from(row.snapshot))
       }), true;
+    }
+    if (p === "/api/config" && m === "GET") {
+      const sig = u.searchParams.get("signature");
+      if (!sig) return json(res, 400, { error: "signature required" }), true;
+      let row = (await db.query("SELECT measures, metrics, updated_at FROM dashboard_configs WHERE signature = $1", [sig])).rows[0];
+      if (!row) row = (await db.query("SELECT measures, metrics, updated_at FROM dashboard_configs ORDER BY updated_at DESC LIMIT 1")).rows[0];
+      return json(res, 200, row ? { measures: row.measures, metrics: row.metrics, updatedAt: Number(row.updated_at) } : null), true;
+    }
+    if (p === "/api/config" && m === "PUT") {
+      const b = await readJson(req);
+      if (!b.signature) return json(res, 400, { error: "signature required" }), true;
+      const now = Date.now();
+      await db.query(
+        "INSERT INTO dashboard_configs (signature, measures, metrics, updated_at) VALUES ($1,$2,$3,$4) ON CONFLICT (signature) DO UPDATE SET measures = EXCLUDED.measures, metrics = EXCLUDED.metrics, updated_at = EXCLUDED.updated_at",
+        [String(b.signature), JSON.stringify(b.measures || {}), JSON.stringify(b.metrics || []), now]
+      );
+      return json(res, 200, { ok: true, updatedAt: now }), true;
     }
     if (p === "/api/ai/insights" && m === "POST") {
       const b = await readJson(req);

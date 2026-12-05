@@ -105,7 +105,7 @@ export function primaryTable(ds: any) {
   return pool.sort((a: any, b: any) => b.rowCount * b.cols.length - a.rowCount * a.cols.length)[0] || ds.tables[0];
 }
 
-export const DEFAULT_THEME = { primary: '#174c33', accent: '#c99a21', secondary: '#7aa38d', bg: '#eef1ef', palette: ['#174c33', '#c99a21', '#4f8a69', '#a84949', '#7aa38d', '#8d6e2f', '#2f6f8f', '#b57b9b', '#6b7f3a', '#555d57'], radius: 12, density: 'comfortable', fontScale: 100 };
+export const DEFAULT_THEME = { primary: '#10b981', accent: '#4f46e5', secondary: '#94a3b8', bg: '#f4f7fb', palette: ['#10b981', '#4f46e5', '#06b6d4', '#6366f1', '#14b8a6', '#f59e0b', '#ef4444', '#8b5cf6', '#64748b', '#0ea5e9'], radius: 14, density: 'comfortable', fontScale: 100 };
 
 export function buildDefaultConfig(ds: any) {
   const pt = primaryTable(ds);

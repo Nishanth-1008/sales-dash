@@ -12,7 +12,7 @@ export const fmtVal = (v, config) => (v == null ? '–' : fmtNum(v) + (config.un
 export const colKeyFor = (config, id) => config.measures?.[id]?.col;
 export function primary(ds, config) { return tableById(ds, config.primaryTable); }
 export function measureCols(config, t) {
-  const ids = ['actual', 'target', 'ly', 'l3m'];
+  const ids = Object.keys(config.measures || {});
   const map = {}; ids.forEach((id) => { const m = config.measures?.[id]; if (m && m.table === t.id && t.cols.some((c) => c.key === m.col)) map[id] = m.col; });
   return map;
 }

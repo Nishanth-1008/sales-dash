@@ -19,6 +19,26 @@ const notify = (msg: string) => useSessionStore.getState().notify(msg);
 const isPublic = () => useSessionStore.getState().mode === 'public';
 const save = (k: string, v: any) => { if (!isPublic()) ls.set(k, v); };
 const drop = (k: string) => { if (!isPublic()) ls.del(k); };
+function syncConfigToDb(signature: string, measures: any, metrics: any) {
+  if (isPublic() || !signature) return;
+  api.saveConfig({ signature, measures, metrics }).catch((e) => console.warn('Could not save measures/metrics to DB:', e?.message || e));
+}
+async function loadRemoteConfig(ds: any, set: any, get: any) {
+  try {
+    const remote: any = await api.getConfig(ds.signature);
+    const cur = get().config;
+    if (!cur) return;
+    if (!remote || (!remote.measures && !remote.metrics)) {
+      syncConfigToDb(ds.signature, cur.measures, cur.metrics);
+      return;
+    }
+    const mergedInput = { ...cur, ...(remote.measures && Object.keys(remote.measures).length ? { measures: remote.measures } : {}), ...(Array.isArray(remote.metrics) && remote.metrics.length ? { metrics: remote.metrics } : {}) };
+    const { config: reconciled } = reconcileConfig(ds, mergedInput);
+    const config = applyRoles(ds, reconciled);
+    save(`dash.config.${ds.signature}`, config); save('dash.config.last', config);
+    set((s: any) => ({ config, rev: s.rev + 1 }));
+  } catch { /* offline or no remote config yet */ }
+}
 
 function applyRoles(ds: any, config: any) {
   ds.tables.forEach((t: any) => { t.origName ??= t.name; t.name = config.tableLabels?.[t.id] || t.origName; t.detectedRole ??= t.modelRole; t.modelRole = config.tableRoles?.[t.id] || t.detectedRole; });
@@ -142,6 +162,7 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
       const ds = buildModel(parsed);
       get().applyDataset(ds, null);
       set({ datasetId, workbookId, businessDate, source: 'server', loading: false, error: null });
+      void loadRemoteConfig(ds, set, get);
     } catch (e: any) { set({ error: e.message, loading: false }); }
   },
   applyDataset: (ds, buffer) => {
@@ -159,8 +180,10 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
       const latest = await api.latestSnapshot();
       if (!latest) throw new Error('No dataset uploaded yet.');
       const { parsed, datasetId, workbookId, businessDate } = latest;
-      get().applyDataset(buildModel(parsed), null);
+      const ds = buildModel(parsed);
+      get().applyDataset(ds, null);
       set({ datasetId, workbookId, businessDate, source: 'server', loading: false, error: null });
+      void loadRemoteConfig(ds, set, get);
       notify('Data refreshed from the latest snapshot.');
     } catch (e: any) { set({ loading: false, error: e.message }); }
   },
@@ -310,13 +333,17 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   },
 
   setConfig: (patch) => {
-    const { dataset } = get();
-    const merged = { ...get().config, ...(typeof patch === 'function' ? patch(get().config) : patch) };
+    const { dataset, config: prev } = get();
+    const nextPatch = typeof patch === 'function' ? patch(prev) : patch;
+    const merged = { ...prev, ...nextPatch };
     const config = applyRoles(dataset, merged);
     save(`dash.config.${dataset.signature}`, config); save('dash.config.last', config);
     set((s) => ({ config, rev: s.rev + 1 }));
+    if (nextPatch?.measures !== undefined || nextPatch?.metrics !== undefined) {
+      syncConfigToDb(dataset.signature, config.measures, config.metrics);
+    }
   },
-  resetConfig: () => { const { dataset } = get(); drop(`dash.config.${dataset.signature}`); drop('dash.config.last'); const c = applyRoles(dataset, buildDefaultConfig(dataset)); set((s) => ({ config: c, rev: s.rev + 1 })); },
+  resetConfig: () => { const { dataset } = get(); drop(`dash.config.${dataset.signature}`); drop('dash.config.last'); const c = applyRoles(dataset, buildDefaultConfig(dataset)); set((s) => ({ config: c, rev: s.rev + 1 })); syncConfigToDb(dataset.signature, c.measures, c.metrics); },
   resetDashboard: () => { const { dataset } = get(); drop(`dash.filters.${dataset.signature}`); get().resetConfig(); set({ filters: {} }); notify('Dashboard reset to auto-detected settings.'); },
 
   page: () => { const c = get().config.canvas; return c.pages.find((p: any) => p.id === c.activePage) || c.pages[0]; },

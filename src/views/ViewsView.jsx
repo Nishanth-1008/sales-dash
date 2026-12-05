@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import Swal from 'sweetalert2';
 import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, Plus, Globe, FileClock, LayoutGrid } from 'lucide-react';
 import { useDatasetStore } from '../state/datasetStore';
 import { useDashboardStore } from '../state/dashboardStore';
@@ -54,7 +55,24 @@ export default function ViewsView() {
   const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);
   const fromView = (v) => ({ id: v.id, name: v.name, slug: v.slug, description: v.description, published: v.published, listed: v.listed, pageIds: v.spec.pageIds || [], filterIds: v.spec.options?.filterIds || v.spec.config.filters.map(fk), useCurrentFilters: Object.keys(v.spec.filters || {}).length > 0, showFilterBar: v.spec.options?.showFilterBar !== false, showTitle: v.spec.options?.showTitle !== false, allowExport: !!v.spec.options?.allowExport, theme: v.spec.options?.theme || 'system', datasetPolicy: v.datasetPolicy ?? 'latest' });
-  const resnap = async (v) => { try { const f = fromView(v); await saveViewFromCurrent({ ...f, useCurrentFilters: f.useCurrentFilters, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } }); } catch (e) { notify(e.message); } };
+  const resnap = async (v) => {
+    const res = await Swal.fire({
+      title: `Update “${v.name}” from dashboard?`,
+      text: 'This will overwrite this view’s layout, theme, formulas, and workbook snapshot with your current admin dashboard.',
+      icon: 'warning',
+      showCancelButton: true,
+      confirmButtonText: 'Yes, update view',
+      cancelButtonText: 'Cancel',
+      confirmButtonColor: '#b45309',
+      cancelButtonColor: '#64748b',
+    });
+    if (!res.isConfirmed) return;
+    try {
+      const f = fromView(v);
+      await saveViewFromCurrent({ ...f, useCurrentFilters: f.useCurrentFilters, options: { filterIds: f.filterIds, showFilterBar: f.showFilterBar, showTitle: f.showTitle, allowExport: f.allowExport, theme: f.theme } });
+      notify(`Updated “${v.name}” from current dashboard.`);
+    } catch (e) { notify(e.message); }
+  };
   const applyToDashboard = (v) => {
     if (v.spec?.config) setConfig(v.spec.config);
     if (v.spec?.filters) useDatasetStore.setState({ filters: v.spec.filters });
@@ -81,9 +99,11 @@ export default function ViewsView() {
               {v.published ? <><button className="btn-secondary sm" onClick={() => copy(v)}><Copy size={13} /> Copy link</button><a className="btn-secondary sm" href={`#/v/${v.slug}`} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Open</a></> : <a className="btn-secondary sm" href={`#/preview/${v.id}`} target="_blank" rel="noreferrer"><FileClock size={13} /> Preview</a>}
               <button className="btn-secondary sm" onClick={() => patchView(v.id, { published: !v.published })}>{v.published ? <><EyeOff size={13} /> Unpublish</> : <><Globe size={13} /> Publish</>}</button>
               <button className="btn-secondary sm" onClick={() => setEdit(v)}><Pencil size={13} /> Edit</button>
-              <button className="btn-secondary sm" onClick={() => applyToDashboard(v)} title="Load this view's settings and layout into the admin dashboard"><LayoutGrid size={13} /> Apply to dashboard</button>
-              <button className="btn-secondary sm" onClick={() => resnap(v)} title="Replace the layout, theme, formulas and workbook with the current admin dashboard"><RefreshCw size={13} /> Update from dashboard</button>
               <button className="btn-secondary sm danger" onClick={async () => { if (await dia.confirm(`Delete “${v.name}”? Its link stops working.`)) deleteView(v.id); }}><Trash2 size={13} /></button>
+            </div>
+            <div className="vcard-sync-actions">
+              <button className="btn-secondary sm btn-apply-view" onClick={() => applyToDashboard(v)} title="Load this view's settings and layout into the admin dashboard"><LayoutGrid size={13} /> Apply to dashboard</button>
+              <button className="btn-secondary sm btn-update-view" onClick={() => resnap(v)} title="Replace the layout, theme, formulas and workbook with the current admin dashboard"><RefreshCw size={13} /> Update from dashboard</button>
             </div>
           </div>))}
         {!sorted.length && !viewsBusy && <div className="panel empty-canvas"><Eye size={20} /><p>No views yet. Arrange the dashboard the way viewers should see it, then choose “Save current dashboard as view”.</p></div>}

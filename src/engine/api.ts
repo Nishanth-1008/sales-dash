@@ -42,5 +42,7 @@ export const api = {
     return call(path, { method: 'POST', raw: true, body: buffer, headers: { 'X-Filename': encodeURIComponent(name), 'Content-Type': 'application/octet-stream' } });
   },
   workbook: (id: string) => call(`/workbooks/${id}`, { binary: true }),
+  getConfig: (signature: string) => call(`/config?signature=${encodeURIComponent(signature)}`),
+  saveConfig: (body: { signature: string; measures: any; metrics: any }) => call('/config', { method: 'PUT', body }),
   downloadDb: async () => { const res = await fetch('/api/db/download', { headers: token.get() ? { Authorization: `Bearer ${token.get()}` } : {} }); if (!res.ok) throw new Error('Could not download the database.'); const ct = res.headers.get('content-type') || ''; if (ct.includes('application/json')) { const m = await res.json(); throw new Error(m?.message || 'Database download is not available.'); } const a = document.createElement('a'); a.href = URL.createObjectURL(await res.blob()); a.download = 'dashboard.db'; a.click(); },
 };

@@ -81,6 +81,13 @@ export async function getDb() {
       );
       CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at DESC);
 
+      CREATE TABLE IF NOT EXISTS dashboard_configs (
+        signature TEXT PRIMARY KEY,
+        measures JSONB NOT NULL DEFAULT '{}'::jsonb,
+        metrics JSONB NOT NULL DEFAULT '[]'::jsonb,
+        updated_at BIGINT NOT NULL
+      );
+
       CREATE TABLE IF NOT EXISTS processing_jobs (
         id TEXT PRIMARY KEY,
         workbook_id TEXT REFERENCES workbooks(id),
