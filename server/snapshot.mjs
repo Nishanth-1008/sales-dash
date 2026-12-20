@@ -23,6 +23,7 @@ export function projectSnapshotForView(parsedWorkbook, spec) {
   const pageIds = new Set(spec.pageIds || []);
   const pages = spec.config.canvas.pages.filter((p) => pageIds.size === 0 || pageIds.has(p.id));
   const usedTables = new Set();
+  const fullTables = new Set();
   const usedCols = new Map(); // tableId -> Set(colKey)
   const ptId = spec.config.primaryTable;
   if (ptId) usedTables.add(ptId);
@@ -44,11 +45,23 @@ export function projectSnapshotForView(parsedWorkbook, spec) {
       (c.dims || []).forEach((k) => add(tbl, k));
       (c.measures || []).forEach((m) => m && m.col && add(tbl, m.col));
       (c.cols || []).forEach((k) => add(tbl, typeof k === 'string' && k.startsWith('col:') ? k.slice(4) : k));
+      if (w.type === 'trend' || w.type === 'daily') {
+        if (c.table) { usedTables.add(c.table); fullTables.add(c.table); }
+        else {
+          const re = w.type === 'trend' ? /month|mon|period|date/i : /day|date/i;
+          for (const t of parsedWorkbook.tables || []) {
+            if ((t.cols || []).some((col) => re.test(col.label || col.key || ''))) {
+              usedTables.add(t.id);
+              fullTables.add(t.id);
+            }
+          }
+        }
+      }
     }
   }
   const tables = (parsedWorkbook.tables || []).map((t) => {
     if (!usedTables.has(t.id)) return null;
-    const keep = usedCols.get(t.id);
+    const keep = fullTables.has(t.id) ? null : usedCols.get(t.id);
     const cols = keep ? (t.cols || []).filter((c) => keep.has(c.key)) : (t.cols || []);
     const keys = new Set((cols || []).map((c) => c.key));
     const rows = (t.rows || []).map((r) => { const nr = {}; for (const k of keys) if (k in r) nr[k] = r[k]; return nr; });
