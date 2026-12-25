@@ -392,6 +392,20 @@ button:disabled,[role="button"][aria-disabled="true"],.btn-secondary:disabled,.b
   }
   .filterbar::-webkit-scrollbar { display: none; }
   .filterbar > * { flex: none; }
+  .filterbar .ms-pop {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: 108px;
+    bottom: auto;
+    width: auto;
+    max-width: none;
+    max-height: 60vh;
+    z-index: 1000;
+    border-radius: 14px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.24);
+  }
+  .filterbar .ms-list { max-height: calc(60vh - 90px); }
   .metric.kpi-w.pacing {
     height: auto !important;
     min-height: 0 !important;
