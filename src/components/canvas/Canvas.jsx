@@ -75,10 +75,10 @@ export default function Canvas({ readOnly = false }) {
   // desktop 48-cols. Derived positions (not a stacked copy) come from derivePhone/deriveTablet
   // via applyBreakpointOverrides, which also applies any explicit per-breakpoint overrides.
   const bp = width < 720 ? 'phone' : width < 1100 ? 'tablet' : 'desktop';
-  const narrow = readOnly && mounted && bp !== 'desktop';
+  const narrow = mounted && bp !== 'desktop';
 
   let work = cv;
-  if (readOnly && mounted && bp !== 'desktop') work = applyBreakpointOverrides(cv, bp);
+  if (mounted && bp !== 'desktop') work = applyBreakpointOverrides(cv, bp);
   const page = work.pages.find((p) => p.id === cv.activePage) || work.pages[0];
   const cols = narrow ? BREAKPOINTS[bp] : cv.cols;
   const layout = page.widgets.map((w) => {
