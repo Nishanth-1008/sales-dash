@@ -375,6 +375,13 @@ button:disabled,[role="button"][aria-disabled="true"],.btn-secondary:disabled,.b
   }
   .pub-title h1 { font-size: 16px; }
   .pub-main { padding: 10px 12px 28px; }
+  .panel { padding: 10px; }
+  .panel-head { margin-bottom: 4px; }
+  .metric.kpi-w { height: auto !important; min-height: 104px; padding: 10px 8px; }
+  .metric.kpi-w h2 { margin-bottom: 6px; font-size: 13px; }
+  .metric.kpi-w > strong, .achievement .metric-flex > strong { font-size: 26px; }
+  .metric-sub { margin-top: 6px; padding: 3px 9px; font-size: 11px; }
+  .target-content { height: auto; min-height: 165px; }
   .filterbar {
     flex-wrap: nowrap !important;
     overflow-x: auto;
@@ -387,17 +394,18 @@ button:disabled,[role="button"][aria-disabled="true"],.btn-secondary:disabled,.b
   .filterbar > * { flex: none; }
   .metric.kpi-w.pacing {
     height: auto !important;
-    padding: 12px 14px;
+    min-height: 0 !important;
+    padding: 8px 12px;
     display: grid !important;
     grid-template-columns: repeat(3, 1fr);
-    gap: 4px 10px;
+    gap: 2px 10px;
     align-items: start;
   }
   .metric.kpi-w.pacing h2 {
     grid-column: 1 / -1;
     text-align: left;
-    font-size: 14px;
-    margin-bottom: 6px;
+    font-size: 13px;
+    margin-bottom: 4px;
   }
   .metric.kpi-w.pacing > div {
     display: flex;

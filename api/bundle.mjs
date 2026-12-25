@@ -390,8 +390,10 @@ function projectSnapshotForView(parsedWorkbook, spec) {
       (c.measures || []).forEach((m) => m && m.col && add(tbl, m.col));
       (c.cols || []).forEach((k) => add(tbl, typeof k === "string" && k.startsWith("col:") ? k.slice(4) : k));
       if (w.type === "trend" || w.type === "daily") {
-        if (c.table) { usedTables.add(c.table); fullTables.add(c.table); }
-        else {
+        if (c.table) {
+          usedTables.add(c.table);
+          fullTables.add(c.table);
+        } else {
           const re = w.type === "trend" ? /month|mon|period|date/i : /day|date/i;
           for (const t of parsedWorkbook.tables || []) {
             if ((t.cols || []).some((col) => re.test(col.label || col.key || ""))) {
