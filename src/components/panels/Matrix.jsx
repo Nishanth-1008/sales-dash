@@ -54,8 +54,8 @@ export default function Matrix({ w }) {
     <Panel title={title} w={w} tableId={t.id} className="matrix-panel"
       right={<div className="inline-ms"><MultiSelect single minimal label="Rows" options={dimOpts} selected={d1 ? [d1] : []} onChange={(v) => v[0] && setDims([v[0], ...(d2 && d2 !== v[0] ? [d2] : [])])} />
         <MultiSelect single minimal label="Then" options={[{ value: '', label: '(none)' }, ...dimOpts.filter((o) => o.value !== d1)]} selected={d2 ? [d2] : ['']} onChange={(v) => d1 && setDims(v[0] ? [d1, v[0]] : [d1])} /></div>}>
-      {!ids.length ? <div className="no-data">No target/actual columns mapped — see Settings → Measures.</div> : !d1 ? <div className="no-data">Choose a row dimension.</div> : (
-        <div className="table-wrap"><table><thead><tr><th onClick={() => setSort((s) => ({ key: 'name', dir: s.key === 'name' ? -s.dir : -1 }))} className="sortable">{t.cols.find((c) => c.key === d1)?.label}</th>{showCols.map(th)}</tr></thead>
+      {!ids.length ? <div className="no-data">No target/actual columns mapped — see Settings → Measures.</div> : !d1 ? <div className="no-data">Choose a row dimension.</div> : (<>
+        <div className="table-wrap matrix-desktop"><table><thead><tr><th onClick={() => setSort((s) => ({ key: 'name', dir: s.key === 'name' ? -s.dir : -1 }))} className="sortable">{t.cols.find((c) => c.key === d1)?.label}</th>{showCols.map(th)}</tr></thead>
           <tbody>
             <tr className="total-row"><td>Total</td>{showCols.map((id) => <td key={id}>{isMetric(id) ? <span style={ruleStyle(config, id, totals[id]?.value)}>{fmtMetric(totals[id], config)}</span> : fmtVal(id.startsWith('col:') ? rows.reduce((s, r) => s + (r.vals[ids.indexOf(id)] || 0), 0) : totals[id]?.value, config)}</td>)}</tr>
             {rows.map((r) => (
@@ -70,7 +70,38 @@ export default function Matrix({ w }) {
                   </tr>))}
               </React.Fragment>))}
             {!rows.length && <tr><td colSpan={showCols.length + 1} className="no-data">No rows for the current filters</td></tr>}
-          </tbody></table></div>)}
+          </tbody></table></div>
+        <div className="matrix-mobile">
+          <div className="matrix-summary">
+            <div><span>Total Tgt</span><b>{fmtVal(totals.target?.value, config)}</b></div>
+            <div><span>{label('actual')}</span><b style={{ color: 'var(--primary)' }}>{fmtVal(totals.actual?.value, config)}</b></div>
+            <div><span>{label('ach')}</span><b>{fmtMetric(totals.ach, config)}</b></div>
+            <div><span>{label('growth')}</span><b style={ruleStyle(config, 'growth', totals.growth?.value)}>{fmtMetric(totals.growth, config)}</b></div>
+          </div>
+          {rows.map((r) => {
+            const actVal = r.vals[ids.indexOf('actual')] || 0;
+            const tgtVal = r.vals[ids.indexOf('target')] || 0;
+            const pct = Math.min(100, Math.max(0, (actVal / maxActual) * 100));
+            return (
+              <div key={r.key} className={`matrix-card ${cur1.includes(r.key) ? 'active' : ''}`} onClick={(e) => toggle(t.id, d1, r.key, e.ctrlKey || e.metaKey || e.shiftKey)}>
+                <div className="matrix-card-top">
+                  <span className="matrix-card-name">{r.key}</span>
+                  <div className="matrix-card-badges">
+                    {r.m.growth && <span style={ruleStyle(config, 'growth', r.m.growth?.value)}>{fmtMetric(r.m.growth, config)}</span>}
+                    {r.m.ach && <span className="matrix-card-pill" style={ruleStyle(config, 'ach', r.m.ach?.value)}>{fmtMetric(r.m.ach, config)}</span>}
+                  </div>
+                </div>
+                <div className="matrix-card-bar"><i style={{ width: `${pct}%` }} /></div>
+                <div className="matrix-card-sub">
+                  <span>{label('actual')} <b>{fmtVal(actVal, config)}</b></span>
+                  <span>Tgt {fmtVal(tgtVal, config)}</span>
+                </div>
+              </div>
+            );
+          })}
+          {!rows.length && <div className="no-data">No rows for the current filters</div>}
+        </div>
+      </>)}
     </Panel>
   );
 }

@@ -63,7 +63,9 @@ export function widgetRefs(w: { cfg?: Record<string, unknown> }): [string, strin
   (c.dims as unknown[] | undefined)?.forEach((k) => { if (c.table) out.push([String(c.table), String(k)]); });
   if (c.table && c.split) push(c.table, c.split);
   (c.measures as unknown[] | undefined)?.forEach((m) => { if (c.table && (m as { col?: unknown }).col) out.push([String(c.table), String((m as { col?: unknown }).col)]); });
-  (c.cols as unknown[] | undefined)?.forEach((k) => { if (c.table) out.push([String(c.table), String(k)]); });
+  (c.cols as unknown[] | undefined)?.forEach((k) => {
+    if (c.table && typeof k === 'string' && k.startsWith('col:')) out.push([String(c.table), k.slice(4)]);
+  });
   return out;
 }
 
@@ -150,9 +152,10 @@ export function derivePhone(canvas: CanvasV2): CanvasV2 {
     const ordered = [...pg.widgets].sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
     let row = 0, x = 0;
     const widgets = ordered.map((w) => {
-      const wdt = w.pos.w <= 12 ? 4 : 8;
+      const wdt = (w.type === 'kpi' && w.cfg?.kind === 'pacing') ? 8 : (w.pos.w <= 12 ? 4 : 8);
       const h = (w.type === 'kpi' || w.type === 'text') ? w.pos.h : Math.max(w.pos.h, 28);
-      const pos = { x: 0, y: row, w: wdt, h };
+      if (x + wdt > cols) { x = 0; row += h; }
+      const pos = { x, y: row, w: wdt, h };
       x += wdt;
       if (x >= cols) { x = 0; row += h; }
       return { ...w, pos };
