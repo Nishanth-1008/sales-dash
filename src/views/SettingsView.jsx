@@ -1,4 +1,5 @@
-import React, { useRef, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { api } from '../engine/api';
 import { useDatasetStore } from '../state/datasetStore';
 import { useDashboardStore } from '../state/dashboardStore';
 import { useSessionStore } from '../state/sessionStore';
@@ -225,7 +226,155 @@ function Data({ ds, config }) {
     <button className="btn-secondary sm" onClick={() => downloadCSV([['Item', 'Value'], ['Main table', config.primaryTable], ...Object.entries(config.measures).map(([k, m]) => [`Measure ${k}`, `${m.table}.${m.col}`]), ...config.metrics.map((m) => [`Metric ${m.id}`, m.formula]), ...config.relationships.map((r) => [`Relationship ${r.id}`, `${r.many.table}.${r.many.col} -> ${r.one.table}.${r.one.col} (${r.enabled ? 'on' : 'off'})`])], 'dashboard-configuration.csv')}>Download configuration summary (CSV)</button>
   </>;
 }
-const TABS = [['general', 'General', General], ['appearance', 'Appearance', Appearance], ['numbers', 'Numbers', Numbers], ['measures', 'Measures & metrics', Measures], ['filters', 'Filters', Filters], ['rules', 'Conditional formatting', Rules], ['columns', 'Columns', Columns], ['data', 'Data & template', Data]];
+function Security() {
+  const notify = useSessionStore((s) => s.notify);
+  const [info, setInfo] = useState(null);
+  const [vData, setVData] = useState({ viewerAuthRequired: false, users: [], activity: [] });
+  const [uname, setUname] = useState(''); const [upw, setUpw] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [q, setQ] = useState('');
+  const [actFilter, setActFilter] = useState('all');
+  const [userFilter, setUserFilter] = useState('');
+  const [sort, setSort] = useState({ key: 'created_at', dir: -1 });
+  const load = async () => {
+    api.session().then(setInfo).catch(() => {});
+    api.getViewerSecurity().then(setVData).catch(() => {});
+  };
+  useEffect(() => { load(); }, []);
+  const signOut = async () => { setBusy(true); await api.logout(); location.reload(); };
+  const signOutAll = async () => {
+    setBusy(true);
+    try { await api.logoutAll(); notify('All sessions revoked.'); location.reload(); }
+    catch (e) { notify(e.message); setBusy(false); }
+  };
+  const toggleReq = async (checked) => {
+    try { await api.setViewerAuthRequired(checked); setVData((d) => ({ ...d, viewerAuthRequired: checked })); notify(checked ? 'Public views now require viewer login.' : 'Public views are open without login.'); }
+    catch (e) { notify(e.message); }
+  };
+  const addUser = async (e) => {
+    e.preventDefault();
+    try { await api.createViewerUser(uname, upw); setUname(''); setUpw(''); notify('Viewer user added.'); load(); }
+    catch (err) { notify(err.message); }
+  };
+  const fmtTs = (ts) => ts ? new Date(Number(ts)).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Never';
+  const fmtDur = (ms) => {
+    const s = Math.floor(Number(ms || 0) / 1000);
+    if (s <= 0) return '—';
+    const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), sec = s % 60;
+    if (h > 0) return `${h}h ${String(m).padStart(2, '0')}m`;
+    if (m > 0) return `${m}m ${String(sec).padStart(2, '0')}s`;
+    return `${sec}s`;
+  };
+  const toggleSort = (key) => setSort((s) => ({ key, dir: s.key === key ? -s.dir : -1 }));
+  const arrow = (key) => sort.key === key ? (sort.dir < 0 ? ' ▼' : ' ▲') : '';
+  const filteredActivity = vData.activity
+    .filter((a) => {
+      if (actFilter !== 'all' && a.action !== actFilter) return false;
+      if (userFilter && a.username !== userFilter) return false;
+      if (q.trim()) {
+        const ql = q.trim().toLowerCase();
+        const label = a.action === 'login' ? 'signed in' : 'opened view';
+        if (!`${a.username} ${label} ${a.view_slug || ''}`.toLowerCase().includes(ql)) return false;
+      }
+      return true;
+    })
+    .slice()
+    .sort((a, b) => {
+      const k = sort.key;
+      if (k === 'created_at' || k === 'duration_ms') return (Number(a[k] || 0) - Number(b[k] || 0)) * sort.dir;
+      return String(a[k] || '').localeCompare(String(b[k] || '')) * sort.dir;
+    });
+  return <>
+    <div className="panel-head"><h2>Security</h2><span className="hint">Admin authentication, public view access, and viewer activity logs.</span></div>
+    <div className="info-grid">
+      <div><small>Admin Password</small><b>{!info ? 'Checking…' : info.authRequired ? 'Configured' : 'Not set (open access)'}</b></div>
+      <div><small>Two-Factor Auth (TOTP)</small><b>{!info ? 'Checking…' : info.mfaEnabled ? 'Enabled' : 'Not configured'}</b></div>
+      <div><small>Session Storage</small><b>HttpOnly Cookie · SameSite=Strict</b></div>
+    </div>
+    <div className="inline-ms" style={{ gap: 8, marginTop: 12 }}>
+      {info?.authRequired && <button className="btn-secondary sm-btn" disabled={busy} onClick={signOut}>Sign out</button>}
+      {info?.authRequired && <button className="btn-primary sm-btn" disabled={busy} onClick={signOutAll}>Sign out all devices</button>}
+    </div>
+
+    <hr style={{ margin: '18px 0', border: 0, borderTop: '1px solid var(--border)' }} />
+    <div className="panel-head"><h3>Public View Login</h3><span className="hint">Username &amp; password only (no 2FA) for shared view links.</span></div>
+    <label className="check" style={{ marginLeft: 0, marginBottom: 12 }}>
+      <input type="checkbox" checked={vData.viewerAuthRequired} onChange={(e) => toggleReq(e.target.checked)} /> Require login for public views
+    </label>
+
+    <form onSubmit={addUser} className="rel-form" style={{ marginBottom: 14 }}>
+      <input placeholder="Username" value={uname} onChange={(e) => setUname(e.target.value)} />
+      <input type="password" placeholder="Password (min 4 chars)" value={upw} onChange={(e) => setUpw(e.target.value)} />
+      <button className="btn-primary sm-btn" disabled={!uname.trim() || upw.length < 4}>Add viewer</button>
+    </form>
+
+    <div className="table-wrap" style={{ maxHeight: 260 }}>
+      <table>
+        <thead><tr><th>Username</th><th>Status</th><th>Last opened</th><th>Last view</th><th>Total time</th><th>Actions</th></tr></thead>
+        <tbody>
+          {vData.users.map((u) => (
+            <tr key={u.id}>
+              <td><b>{u.username}</b></td>
+              <td><span className={`status ${u.active ? '' : 'red'}`}>{u.active ? 'Active' : 'Disabled'}</span></td>
+              <td>{fmtTs(u.last_seen_at || u.last_login_at)}</td>
+              <td>{u.last_view_slug || '—'}</td>
+              <td>{fmtDur(u.total_time_ms)}</td>
+              <td className="inline-ms" style={{ gap: 6 }}>
+                <button className="btn-secondary sm" onClick={async () => { await api.updateViewerUser(u.id, { active: !u.active }); load(); }}>{u.active ? 'Disable' : 'Enable'}</button>
+                <button className="btn-secondary sm" onClick={async () => { const p = prompt(`New password for ${u.username} (min 4 chars):`); if (p && p.length >= 4) { await api.updateViewerUser(u.id, { password: p }); notify('Password updated.'); } }}>Reset pw</button>
+                <button className="chip-x" title="Delete user" onClick={async () => { if (confirm(`Delete viewer "${u.username}"?`)) { await api.deleteViewerUser(u.id); load(); } }}>×</button>
+              </td>
+            </tr>
+          ))}
+          {!vData.users.length && <tr><td colSpan={6} className="no-data">No viewer users added yet.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+
+    <div className="panel-head" style={{ marginTop: 18 }}>
+      <h3>Recent Viewer Activity <small className="hint">({filteredActivity.length})</small></h3>
+      <div className="inline-ms" style={{ gap: 8, flexWrap: 'wrap' }}>
+        <input placeholder="Search user, view…" value={q} onChange={(e) => setQ(e.target.value)} style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }} />
+        <select value={userFilter} onChange={(e) => setUserFilter(e.target.value)} style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}>
+          <option value="">All users</option>
+          {[...new Set(vData.activity.map((a) => a.username))].sort().map((u) => <option key={u} value={u}>{u}</option>)}
+        </select>
+        <select value={actFilter} onChange={(e) => setActFilter(e.target.value)} style={{ padding: '4px 8px', borderRadius: 6, border: '1px solid var(--border)', fontSize: 12 }}>
+          <option value="all">All actions</option>
+          <option value="view.open">Opened view</option>
+          <option value="login">Signed in</option>
+        </select>
+        <button className="btn-secondary sm" onClick={load}>Refresh</button>
+      </div>
+    </div>
+    <div className="table-wrap" style={{ maxHeight: 280 }}>
+      <table>
+        <thead>
+          <tr>
+            <th className="sortable" onClick={() => toggleSort('username')}>User{arrow('username')}</th>
+            <th className="sortable" onClick={() => toggleSort('action')}>Activity{arrow('action')}</th>
+            <th className="sortable" onClick={() => toggleSort('view_slug')}>View{arrow('view_slug')}</th>
+            <th className="sortable" onClick={() => toggleSort('duration_ms')}>Time spent{arrow('duration_ms')}</th>
+            <th className="sortable" onClick={() => toggleSort('created_at')}>Date &amp; Time{arrow('created_at')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filteredActivity.map((a) => (
+            <tr key={a.id}>
+              <td><b>{a.username}</b></td>
+              <td>{a.action === 'login' ? 'Signed in' : 'Opened view'}</td>
+              <td>{a.view_slug || '—'}</td>
+              <td>{fmtDur(a.duration_ms)}</td>
+              <td>{fmtTs(a.created_at)}</td>
+            </tr>
+          ))}
+          {!filteredActivity.length && <tr><td colSpan={5} className="no-data">No matching viewer activity.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  </>;
+}
+const TABS = [['general', 'General', General], ['appearance', 'Appearance', Appearance], ['numbers', 'Numbers', Numbers], ['measures', 'Measures & metrics', Measures], ['filters', 'Filters', Filters], ['rules', 'Conditional formatting', Rules], ['columns', 'Columns', Columns], ['data', 'Data & template', Data], ['security', 'Security', Security]];
 export default function SettingsView() {
   const { dataset: ds, config, setConfig } = useDatasetStore(); const [tab, setTab] = useState('general');
   const pt = tableById(ds, config.primaryTable); const Active = TABS.find((t) => t[0] === tab)[2];

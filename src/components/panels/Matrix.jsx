@@ -16,6 +16,7 @@ export default function Matrix({ w }) {
   const t = tableById(ds, config.primaryTable);
   const [dims, setDims] = useWCfg(w, 'dims', []);
   const [colsCfg] = useWCfg(w, 'cols', null);
+  const [freezeFirstCol] = useWCfg(w, 'freezeFirstCol', false);
   const [d1, d2] = dims.filter((d) => t.cols.some((c) => c.key === d));
   const sel = useSelection(dims.map((d) => ({ table: t.id, col: d })));
   const totals = useMetrics(useSelection());
@@ -55,7 +56,7 @@ export default function Matrix({ w }) {
       right={<div className="inline-ms"><MultiSelect single minimal label="Rows" options={dimOpts} selected={d1 ? [d1] : []} onChange={(v) => v[0] && setDims([v[0], ...(d2 && d2 !== v[0] ? [d2] : [])])} />
         <MultiSelect single minimal label="Then" options={[{ value: '', label: '(none)' }, ...dimOpts.filter((o) => o.value !== d1)]} selected={d2 ? [d2] : ['']} onChange={(v) => d1 && setDims(v[0] ? [d1, v[0]] : [d1])} /></div>}>
       {!ids.length ? <div className="no-data">No target/actual columns mapped — see Settings → Measures.</div> : !d1 ? <div className="no-data">Choose a row dimension.</div> : (<>
-        <div className="table-wrap matrix-desktop"><table><thead><tr><th onClick={() => setSort((s) => ({ key: 'name', dir: s.key === 'name' ? -s.dir : -1 }))} className="sortable">{t.cols.find((c) => c.key === d1)?.label}</th>{showCols.map(th)}</tr></thead>
+        <div className={`table-wrap matrix-desktop ${freezeFirstCol ? 'freeze-first' : ''}`}><table><thead><tr><th onClick={() => setSort((s) => ({ key: 'name', dir: s.key === 'name' ? -s.dir : -1 }))} className="sortable">{t.cols.find((c) => c.key === d1)?.label}</th>{showCols.map(th)}</tr></thead>
           <tbody>
             <tr className="total-row"><td>Total</td>{showCols.map((id) => <td key={id}>{isMetric(id) ? <span style={ruleStyle(config, id, totals[id]?.value)}>{fmtMetric(totals[id], config)}</span> : fmtVal(id.startsWith('col:') ? rows.reduce((s, r) => s + (r.vals[ids.indexOf(id)] || 0), 0) : totals[id]?.value, config)}</td>)}</tr>
             {rows.map((r) => (

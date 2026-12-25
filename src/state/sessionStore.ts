@@ -40,6 +40,6 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     setTimeout(() => { if (get().toast === msg) set({ toast: null }); }, 3500);
   },
   login: async (password) => api.login(password),
-  logout: () => { token.set(''); set({ mode: 'admin' }); },
+  logout: async () => { await api.logout(); set({ mode: 'admin' }); },
   session: async () => api.session(),
 }));

@@ -1,9 +1,23 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Readable } from 'node:stream';
 
+const sessions = new Map();
 vi.mock('../server/db.mjs', () => ({
   getDb: async () => ({
-    query: async (sql) => {
+    query: async (sql, params = []) => {
+      if (sql.includes('INSERT INTO auth_sessions')) {
+        sessions.set(params[0], { id: params[0], revoked_at: null, expires_at: params[2] });
+        return { rows: [] };
+      }
+      if (sql.includes('FROM auth_sessions WHERE id =')) {
+        const s = sessions.get(params[0]);
+        return { rows: s && !s.revoked_at && s.expires_at > params[1] ? [s] : [] };
+      }
+      if (sql.includes('UPDATE auth_sessions SET revoked_at')) {
+        const s = sessions.get(params[1]);
+        if (s) s.revoked_at = params[0];
+        return { rows: [] };
+      }
       if (sql.includes('FROM views WHERE published = 1')) return { rows: [] };
       if (sql.includes('FROM views ORDER BY')) return { rows: [] };
       return { rows: [] };
@@ -53,7 +67,7 @@ describe('server/api auth & routes (D17)', () => {
     expect(resPub.json).toEqual([]);
   });
 
-  it('issues an expiring signed token on valid login and rejects invalid/wrong password', async () => {
+  it('issues an HttpOnly session cookie on valid login, rejects invalid password, and revokes on logout', async () => {
     const { handleApi } = await import('../server/api.mjs');
 
     const badLogin = mockRes();
@@ -63,14 +77,26 @@ describe('server/api auth & routes (D17)', () => {
     const goodLogin = mockRes();
     await handleApi(mockReq('POST', '/api/login', { 'content-type': 'application/json' }, { password: 'test-secret-password' }), goodLogin);
     expect(goodLogin.status).toBe(200);
-    expect(goodLogin.json.token).toBeTruthy();
+    const setCookie = goodLogin.headers['Set-Cookie'] || '';
+    expect(setCookie).toContain('dash_session=');
+    expect(setCookie).toContain('HttpOnly');
+    expect(setCookie).toContain('SameSite=Strict');
+    const cookiePair = setCookie.split(';')[0];
 
     const authedViews = mockRes();
-    await handleApi(mockReq('GET', '/api/views', { authorization: `Bearer ${goodLogin.json.token}` }), authedViews);
+    await handleApi(mockReq('GET', '/api/views', { cookie: cookiePair }), authedViews);
     expect(authedViews.status).toBe(200);
 
     const invalidToken = mockRes();
-    await handleApi(mockReq('GET', '/api/views', { authorization: 'Bearer invalid.token' }), invalidToken);
+    await handleApi(mockReq('GET', '/api/views', { cookie: 'dash_session=invalid.token' }), invalidToken);
     expect(invalidToken.status).toBe(401);
+
+    const logoutRes = mockRes();
+    await handleApi(mockReq('POST', '/api/logout', { cookie: cookiePair }), logoutRes);
+    expect(logoutRes.status).toBe(200);
+
+    const afterLogout = mockRes();
+    await handleApi(mockReq('GET', '/api/views', { cookie: cookiePair }), afterLogout);
+    expect(afterLogout.status).toBe(401);
   });
 });

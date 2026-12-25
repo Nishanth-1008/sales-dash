@@ -7,45 +7,35 @@ import { encodeSnapshot, decodeSnapshot, projectSnapshotForView } from './snapsh
 import { parseWorkbook } from '../src/engine/parse.ts';
 import { lockSchemaContract, validateAgainstContract } from '../src/engine/contract.ts';
 
+import {
+  SESSION_COOKIE, VIEWER_COOKIE, SESSION_TTL_MS, MFA_CHALLENGE_TTL_MS,
+  hashPassword, verifyPassword, verifyTotp, signToken, verifyToken,
+  parseCookies, isHttpsReq, cookieHeader, sessionCookieHeader, hashIp, lockoutDurationMs,
+} from './auth.mjs';
+
 const PASSWORD = process.env.ADMIN_PASSWORD || '';
+const PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || '';
+const TOTP_SECRET = process.env.ADMIN_TOTP_SECRET || '';
+const AUTH_REQUIRED = !!(PASSWORD || PASSWORD_HASH);
 const SECRET = process.env.SESSION_SECRET || crypto.createHash('sha256').update(process.env.DATABASE_URL || 'dev-session-secret').digest('hex');
-const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
-const loginAttempts = new Map();
-
-const timingSafeStrEq = (a, b) => {
-  const ba = Buffer.from(String(a));
-  const bb = Buffer.from(String(b));
-  if (ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
-};
-
-const signToken = () => {
-  const exp = Date.now() + TOKEN_TTL_MS;
-  const payload = Buffer.from(JSON.stringify({ role: 'admin', exp })).toString('base64url');
-  const sig = crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
-  return `${payload}.${sig}`;
-};
-
-const verifySessionToken = (t) => {
-  const parts = String(t || '').split('.');
-  if (parts.length !== 2) return false;
-  const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac('sha256', SECRET).update(payload).digest('base64url');
-  if (!timingSafeStrEq(sig, expectedSig)) return false;
-  try {
-    const data = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
-    return data.role === 'admin' && Number(data.exp) > Date.now();
-  } catch {
-    return false;
-  }
-};
 const MAX_BODY = 150 * 1024 * 1024;
 
 const NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL || '';
 const NEON_AUTH_JWKS_URL = process.env.NEON_AUTH_JWKS_URL || '';
 const jwks = NEON_AUTH_JWKS_URL ? createRemoteJWKSet(new URL(NEON_AUTH_JWKS_URL)) : null;
 
-const json = (res, code, body) => { const s = JSON.stringify(body); res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }); res.end(s); };
+const SEC_HEADERS = {
+  'Content-Type': 'application/json',
+  'Cache-Control': 'no-store',
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'DENY',
+  'Referrer-Policy': 'strict-origin-when-cross-origin',
+};
+const json = (res, code, body, extraHeaders = {}) => {
+  const s = JSON.stringify(body);
+  res.writeHead(code, { ...SEC_HEADERS, ...extraHeaders });
+  res.end(s);
+};
 const readBody = (req) => new Promise((resolve, reject) => {
   const chunks = []; let n = 0;
   req.on('data', (c) => { n += c.length; if (n > MAX_BODY) { reject(new Error('Upload is larger than 150 MB.')); req.destroy(); } else chunks.push(c); });
@@ -53,22 +43,122 @@ const readBody = (req) => new Promise((resolve, reject) => {
 });
 const readJson = async (req) => { const b = await readBody(req); return b.length ? JSON.parse(b.toString('utf8')) : {}; };
 
-const getActor = async (req) => {
-  const t = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
-  if (jwks && t) {
+const getActor = async (req, db) => {
+  const bearer = (req.headers.authorization || '').replace(/^Bearer\s+/i, '');
+  if (jwks && bearer) {
     try {
-      const { payload } = await jwtVerify(t, jwks);
+      const { payload } = await jwtVerify(bearer, jwks);
       return { admin: true, actorId: payload.sub || payload.email || 'neon-auth-user' };
     } catch {
       // fall through
     }
   }
-  if (!PASSWORD) return { admin: true, actorId: 'admin' };
-  const ok = verifySessionToken(t);
-  return { admin: ok, actorId: ok ? 'admin-password' : 'anonymous' };
+  if (!AUTH_REQUIRED) return { admin: true, actorId: 'admin' };
+  const cookies = parseCookies(req);
+  const rawToken = cookies[SESSION_COOKIE] || bearer;
+  const data = verifyToken(rawToken, SECRET);
+  if (!data || data.role !== 'admin' || !data.jti) return { admin: false, actorId: 'anonymous' };
+  try {
+    const { rows } = await db.query(
+      'SELECT id FROM auth_sessions WHERE id = $1 AND revoked_at IS NULL AND expires_at > $2',
+      [data.jti, Date.now()]
+    );
+    if (!rows.length) return { admin: false, actorId: 'anonymous' };
+    return { admin: true, actorId: 'admin-session', sessionId: data.jti };
+  } catch {
+    return { admin: false, actorId: 'anonymous' };
+  }
 };
 
-const isAdmin = async (req) => (await getActor(req)).admin;
+const isAdmin = async (req, db) => (await getActor(req, db)).admin;
+
+const clientIp = (req) => String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local').split(',')[0].trim();
+
+const issueSession = async (req, res, db, ipHash) => {
+  const jti = crypto.randomUUID();
+  const now = Date.now();
+  const exp = now + SESSION_TTL_MS;
+  const ua = String(req.headers['user-agent'] || '').slice(0, 240);
+  await db.query(
+    'INSERT INTO auth_sessions (id, created_at, expires_at, ip_hash, user_agent) VALUES ($1,$2,$3,$4,$5)',
+    [jti, now, exp, ipHash, ua]
+  );
+  const tok = signToken({ role: 'admin', jti }, SECRET, SESSION_TTL_MS);
+  return sessionCookieHeader(tok, Math.floor(SESSION_TTL_MS / 1000), isHttpsReq(req));
+};
+
+const checkLockout = async (db, ipHash) => {
+  const { rows } = await db.query('SELECT fail_count, locked_until FROM auth_attempts WHERE ip_hash = $1', [ipHash]);
+  const rec = rows[0];
+  if (!rec) return { locked: false, retryAfterSec: 0, failCount: 0 };
+  const now = Date.now();
+  if (Number(rec.locked_until) > now) {
+    return { locked: true, retryAfterSec: Math.ceil((Number(rec.locked_until) - now) / 1000), failCount: rec.fail_count };
+  }
+  return { locked: false, retryAfterSec: 0, failCount: rec.fail_count };
+};
+
+const recordFailedAttempt = async (db, ipHash, prevCount) => {
+  const nextCount = (prevCount || 0) + 1;
+  const lockMs = lockoutDurationMs(nextCount);
+  const now = Date.now();
+  const lockedUntil = lockMs ? now + lockMs : 0;
+  await db.query(
+    `INSERT INTO auth_attempts (ip_hash, fail_count, locked_until, updated_at)
+     VALUES ($1,$2,$3,$4)
+     ON CONFLICT (ip_hash) DO UPDATE SET fail_count = $2, locked_until = $3, updated_at = $4`,
+    [ipHash, nextCount, lockedUntil, now]
+  );
+  return { nextCount, lockMs };
+};
+
+const isViewerAuthRequired = async (db) => {
+  try {
+    const r = (await db.query("SELECT value FROM app_settings WHERE key = 'viewer_auth_required'")).rows[0];
+    return r?.value === '1';
+  } catch { return false; }
+};
+
+const getViewer = async (req, db) => {
+  const cookies = parseCookies(req);
+  const data = verifyToken(cookies[VIEWER_COOKIE], SECRET);
+  if (!data || data.role !== 'viewer' || !data.jti || !data.uid) return null;
+  try {
+    const { rows } = await db.query(
+      `SELECT u.id, u.username, s.id AS sid FROM viewer_sessions s
+       JOIN viewer_users u ON u.id = s.user_id
+       WHERE s.id = $1 AND s.revoked_at IS NULL AND s.expires_at > $2 AND u.active = TRUE`,
+      [data.jti, Date.now()]
+    );
+    return rows[0] ? { userId: rows[0].id, username: rows[0].username, sessionId: rows[0].sid } : null;
+  } catch { return null; }
+};
+
+const canAccessPublic = async (req, db) => {
+  const required = await isViewerAuthRequired(db);
+  const viewer = await getViewer(req, db);
+  if (!required) return { ok: true, required: false, viewer };
+  if (viewer) return { ok: true, required: true, viewer };
+  if (AUTH_REQUIRED && (await isAdmin(req, db))) return { ok: true, required: true, viewer: null };
+  return { ok: false, required: true, viewer: null };
+};
+
+const recordViewerActivity = async (db, viewer, action, slug = null) => {
+  if (!viewer) return null;
+  const now = Date.now();
+  const id = crypto.randomUUID();
+  try {
+    await db.query(
+      'UPDATE viewer_users SET last_seen_at = $1, last_view_slug = COALESCE($2, last_view_slug) WHERE id = $3',
+      [now, slug, viewer.userId]
+    );
+    await db.query(
+      'INSERT INTO viewer_activity (id, user_id, username, action, view_slug, duration_ms, created_at) VALUES ($1,$2,$3,$4,$5,0,$6)',
+      [id, viewer.userId, viewer.username, action, slug, now]
+    );
+    return id;
+  } catch { return null; }
+};
 
 const logAudit = async (db, actorId, action, resourceType, resourceId, metadata = {}) => {
   try {
@@ -104,45 +194,159 @@ export async function handleApi(req, res) {
   if (!p.startsWith('/api/')) return false;
   try {
     const db = await getDb(); const m = req.method;
+    if (m !== 'GET' && m !== 'HEAD' && req.headers.origin) {
+      const host = req.headers.host;
+      try {
+        const originHost = new URL(req.headers.origin).host;
+        if (host && originHost !== host) return json(res, 403, { error: 'Cross-origin request blocked.' }), true;
+      } catch {
+        return json(res, 403, { error: 'Invalid origin.' }), true;
+      }
+    }
     if (p === '/api/session' && m === 'GET') {
       return json(res, 200, {
-        admin: await isAdmin(req),
-        authRequired: !!PASSWORD,
+        admin: await isAdmin(req, db),
+        authRequired: AUTH_REQUIRED,
+        mfaEnabled: !!TOTP_SECRET,
         neonAuthUrl: NEON_AUTH_BASE_URL || null,
         storageEnabled: isStorageConfigured(),
         aiEnabled: isAiConfigured(),
       }), true;
     }
     if (p === '/api/login' && m === 'POST') {
-      const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'local';
-      const now = Date.now();
-      const rec = loginAttempts.get(ip) || { count: 0, resetAt: now + 60_000 };
-      if (now > rec.resetAt) { rec.count = 0; rec.resetAt = now + 60_000; }
-      if (rec.count >= 10) return json(res, 429, { error: 'Too many login attempts. Try again in a minute.' }), true;
+      const ipHash = hashIp(clientIp(req), SECRET);
+      const lock = await checkLockout(db, ipHash);
+      if (lock.locked) return json(res, 429, { error: `Too many login attempts. Try again in ${lock.retryAfterSec}s.`, retryAfterSec: lock.retryAfterSec }), true;
       const { password } = await readJson(req);
-      if (!PASSWORD || timingSafeStrEq(password || '', PASSWORD)) {
-        loginAttempts.delete(ip);
-        return json(res, 200, { token: PASSWORD ? signToken() : '' }), true;
+      if (!AUTH_REQUIRED || verifyPassword(password || '', { password: PASSWORD, passwordHash: PASSWORD_HASH })) {
+        await db.query('DELETE FROM auth_attempts WHERE ip_hash = $1', [ipHash]);
+        if (AUTH_REQUIRED && TOTP_SECRET) {
+          const challengeToken = signToken({ role: 'mfa-challenge', ipHash }, SECRET, MFA_CHALLENGE_TTL_MS);
+          return json(res, 200, { mfaRequired: true, challengeToken }), true;
+        }
+        const cookie = await issueSession(req, res, db, ipHash);
+        await logAudit(db, 'admin', 'login', 'session', null, { mfa: false });
+        return json(res, 200, { ok: true, mfaRequired: false }, { 'Set-Cookie': cookie }), true;
       }
-      rec.count++;
-      loginAttempts.set(ip, rec);
-      return json(res, 401, { error: 'Wrong password.' }), true;
+      const { lockMs } = await recordFailedAttempt(db, ipHash, lock.failCount);
+      await logAudit(db, 'anonymous', 'login.failed', 'session', null, { lockMs });
+      return json(res, 401, { error: lockMs ? `Wrong password. Locked for ${Math.round(lockMs / 1000)}s.` : 'Wrong password.' }), true;
     }
-    /* public, read-only */
+    if (p === '/api/login/mfa' && m === 'POST') {
+      const ipHash = hashIp(clientIp(req), SECRET);
+      const lock = await checkLockout(db, ipHash);
+      if (lock.locked) return json(res, 429, { error: `Too many attempts. Try again in ${lock.retryAfterSec}s.`, retryAfterSec: lock.retryAfterSec }), true;
+      const { challengeToken, code } = await readJson(req);
+      const ch = verifyToken(challengeToken, SECRET);
+      if (!ch || ch.role !== 'mfa-challenge' || ch.ipHash !== ipHash) {
+        return json(res, 401, { error: 'MFA challenge expired. Please sign in again.' }), true;
+      }
+      if (!verifyTotp(TOTP_SECRET, code)) {
+        const { lockMs } = await recordFailedAttempt(db, ipHash, lock.failCount);
+        await logAudit(db, 'anonymous', 'login.mfa_failed', 'session', null, { lockMs });
+        return json(res, 401, { error: lockMs ? `Invalid 2FA code. Locked for ${Math.round(lockMs / 1000)}s.` : 'Invalid 2FA code.' }), true;
+      }
+      await db.query('DELETE FROM auth_attempts WHERE ip_hash = $1', [ipHash]);
+      const cookie = await issueSession(req, res, db, ipHash);
+      await logAudit(db, 'admin', 'login', 'session', null, { mfa: true });
+      return json(res, 200, { ok: true }, { 'Set-Cookie': cookie }), true;
+    }
+    if (p === '/api/logout' && m === 'POST') {
+      const actor = await getActor(req, db);
+      if (actor.sessionId) {
+        await db.query('UPDATE auth_sessions SET revoked_at = $1 WHERE id = $2', [Date.now(), actor.sessionId]);
+        await logAudit(db, actor.actorId, 'logout', 'session', actor.sessionId);
+      }
+      return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookieHeader('', 0, isHttpsReq(req)) }), true;
+    }
+    if (p === '/api/logout/all' && m === 'POST') {
+      const actor = await getActor(req, db);
+      if (!actor.admin) return json(res, 401, { error: 'Sign in first.' }), true;
+      await db.query('UPDATE auth_sessions SET revoked_at = $1 WHERE revoked_at IS NULL', [Date.now()]);
+      await logAudit(db, actor.actorId, 'logout.all', 'session', null);
+      return json(res, 200, { ok: true }, { 'Set-Cookie': sessionCookieHeader('', 0, isHttpsReq(req)) }), true;
+    }
+    /* viewer auth (username + password, no 2FA) */
+    if (p === '/api/viewer/session' && m === 'GET') {
+      const access = await canAccessPublic(req, db);
+      return json(res, 200, {
+        viewerAuthRequired: access.required,
+        authenticated: access.ok,
+        username: access.viewer?.username || null,
+      }), true;
+    }
+    if (p === '/api/viewer/login' && m === 'POST') {
+      const ipHash = hashIp(clientIp(req), SECRET);
+      const lock = await checkLockout(db, ipHash);
+      if (lock.locked) return json(res, 429, { error: `Too many login attempts. Try again in ${lock.retryAfterSec}s.`, retryAfterSec: lock.retryAfterSec }), true;
+      const { username, password } = await readJson(req);
+      const uname = String(username || '').trim().toLowerCase();
+      const u = uname ? (await db.query('SELECT * FROM viewer_users WHERE LOWER(username) = $1', [uname])).rows[0] : null;
+      if (!u || !u.active || !verifyPassword(password || '', { passwordHash: u.password_hash })) {
+        const { lockMs } = await recordFailedAttempt(db, ipHash, lock.failCount);
+        return json(res, 401, { error: lockMs ? `Invalid credentials. Locked for ${Math.round(lockMs / 1000)}s.` : 'Invalid username or password.' }), true;
+      }
+      await db.query('DELETE FROM auth_attempts WHERE ip_hash = $1', [ipHash]);
+      const jti = crypto.randomUUID();
+      const now = Date.now();
+      await db.query(
+        'INSERT INTO viewer_sessions (id, user_id, created_at, expires_at, ip_hash) VALUES ($1,$2,$3,$4,$5)',
+        [jti, u.id, now, now + SESSION_TTL_MS, ipHash]
+      );
+      await db.query('UPDATE viewer_users SET last_login_at = $1, last_seen_at = $1 WHERE id = $2', [now, u.id]);
+      await db.query(
+        'INSERT INTO viewer_activity (id, user_id, username, action, view_slug, created_at) VALUES ($1,$2,$3,$4,$5,$6)',
+        [crypto.randomUUID(), u.id, u.username, 'login', null, now]
+      );
+      const tok = signToken({ role: 'viewer', jti, uid: u.id }, SECRET, SESSION_TTL_MS);
+      const cookie = cookieHeader(VIEWER_COOKIE, tok, Math.floor(SESSION_TTL_MS / 1000), isHttpsReq(req));
+      return json(res, 200, { ok: true, username: u.username }, { 'Set-Cookie': cookie }), true;
+    }
+    if (p === '/api/viewer/logout' && m === 'POST') {
+      const v = await getViewer(req, db);
+      if (v?.sessionId) {
+        await db.query('UPDATE viewer_sessions SET revoked_at = $1 WHERE id = $2', [Date.now(), v.sessionId]);
+      }
+      return json(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(VIEWER_COOKIE, '', 0, isHttpsReq(req)) }), true;
+    }
+    if (p === '/api/viewer/heartbeat' && m === 'POST') {
+      const v = await getViewer(req, db);
+      if (!v) return json(res, 204, {}), true;
+      const { activityId, durationMs } = await readJson(req);
+      const ms = Math.max(0, Math.min(24 * 60 * 60 * 1000, Math.round(Number(durationMs) || 0)));
+      if (activityId && ms > 0) {
+        await db.query(
+          'UPDATE viewer_activity SET duration_ms = GREATEST(COALESCE(duration_ms, 0), $1) WHERE id = $2 AND user_id = $3',
+          [ms, activityId, v.userId]
+        );
+        await db.query('UPDATE viewer_users SET last_seen_at = $1 WHERE id = $2', [Date.now(), v.userId]);
+      }
+      return json(res, 200, { ok: true }), true;
+    }
+
+    /* public, read-only (gated when viewerAuthRequired is enabled) */
     if (p === '/api/public/views' && m === 'GET') {
+      const access = await canAccessPublic(req, db);
+      if (!access.ok) return json(res, 401, { error: 'Viewer sign-in required.' }), true;
       const { rows } = await db.query('SELECT * FROM views WHERE published = 1 AND listed = 1 ORDER BY name');
       return json(res, 200, rows.map((r) => rowToView(r, false))), true;
     }
     let mm = p.match(/^\/api\/public\/views\/([^/]+)$/);
     if (mm && m === 'GET') {
-      const { rows } = await db.query('SELECT * FROM views WHERE slug = $1 AND published = 1', [decodeURIComponent(mm[1])]);
+      const access = await canAccessPublic(req, db);
+      if (!access.ok) return json(res, 401, { error: 'Viewer sign-in required.' }), true;
+      const slug = decodeURIComponent(mm[1]);
+      const { rows } = await db.query('SELECT * FROM views WHERE slug = $1 AND published = 1', [slug]);
       const r = rows[0];
       if (!r) return json(res, 404, { error: 'This view does not exist or is not published.' }), true;
+      const activityId = await recordViewerActivity(db, access.viewer, 'view.open', slug);
       res.setHeader('Cache-Control', 'no-store');
-      return json(res, 200, rowToView(r)), true;
+      return json(res, 200, { ...rowToView(r), ...(activityId ? { activityId } : {}) }), true;
     }
     mm = p.match(/^\/api\/public\/views\/([^/]+)\/data$/);
     if (mm && m === 'GET') {
+      const access = await canAccessPublic(req, db);
+      if (!access.ok) return json(res, 401, { error: 'Viewer sign-in required.' }), true;
       const { rows } = await db.query('SELECT * FROM views WHERE slug = $1 AND published = 1', [decodeURIComponent(mm[1])]);
       const view = rows[0];
       if (!view) return json(res, 404, { error: 'This view does not exist or is not published.' }), true;
@@ -157,7 +361,8 @@ export async function handleApi(req, res) {
     }
     mm = p.match(/^\/api\/workbooks\/([\w-]+)$/);
     if (mm && m === 'GET') {
-      const ok = (await isAdmin(req)) || (await db.query('SELECT 1 FROM views WHERE workbook_id = $1 AND published = 1', [mm[1]])).rows.length > 0;
+      const pubAccess = (await canAccessPublic(req, db)).ok && (await db.query('SELECT 1 FROM views WHERE workbook_id = $1 AND published = 1', [mm[1]])).rows.length > 0;
+      const ok = (await isAdmin(req, db)) || pubAccess;
       const r = ok ? (await db.query('SELECT name, data, storage_bucket, storage_key, content_type FROM workbooks WHERE id = $1', [mm[1]])).rows[0] : null;
       if (!r) return json(res, 404, { error: 'Workbook not found.' }), true;
       let fileBuf = r.data;
@@ -170,8 +375,60 @@ export async function handleApi(req, res) {
     }
 
     /* everything below needs the admin */
-    const actor = await getActor(req);
+    const actor = await getActor(req, db);
     if (!actor.admin) return json(res, 401, { error: 'Admin sign-in required.' }), true;
+
+    if (p === '/api/security/viewers' && m === 'GET') {
+      const viewerAuthRequired = await isViewerAuthRequired(db);
+      const users = (await db.query(
+        `SELECT u.id, u.username, u.active, u.created_at, u.last_login_at, u.last_seen_at, u.last_view_slug,
+                COALESCE(SUM(a.duration_ms), 0) AS total_time_ms
+         FROM viewer_users u
+         LEFT JOIN viewer_activity a ON a.user_id = u.id
+         GROUP BY u.id
+         ORDER BY u.created_at DESC`
+      )).rows;
+      const activity = (await db.query('SELECT id, username, action, view_slug, duration_ms, created_at FROM viewer_activity ORDER BY created_at DESC LIMIT 200')).rows;
+      return json(res, 200, { viewerAuthRequired, users, activity }), true;
+    }
+    if (p === '/api/security/viewers/settings' && m === 'PUT') {
+      const { viewerAuthRequired } = await readJson(req);
+      await db.query(
+        "INSERT INTO app_settings (key, value) VALUES ('viewer_auth_required', $1) ON CONFLICT (key) DO UPDATE SET value = $1",
+        [viewerAuthRequired ? '1' : '0']
+      );
+      return json(res, 200, { viewerAuthRequired: !!viewerAuthRequired }), true;
+    }
+    if (p === '/api/security/viewers' && m === 'POST') {
+      const { username, password } = await readJson(req);
+      const uname = String(username || '').trim();
+      if (!uname || String(password || '').length < 4) return json(res, 400, { error: 'Username and password (min 4 chars) are required.' }), true;
+      const exists = (await db.query('SELECT id FROM viewer_users WHERE LOWER(username) = LOWER($1)', [uname])).rows[0];
+      if (exists) return json(res, 409, { error: 'Username already exists.' }), true;
+      const id = crypto.randomUUID();
+      await db.query(
+        'INSERT INTO viewer_users (id, username, password_hash, active, created_at) VALUES ($1,$2,$3,TRUE,$4)',
+        [id, uname, hashPassword(password), Date.now()]
+      );
+      return json(res, 201, { id, username: uname, active: true }), true;
+    }
+    mm = p.match(/^\/api\/security\/viewers\/([\w-]+)$/);
+    if (mm && m === 'PUT') {
+      const { active, password } = await readJson(req);
+      const u = (await db.query('SELECT * FROM viewer_users WHERE id = $1', [mm[1]])).rows[0];
+      if (!u) return json(res, 404, { error: 'User not found.' }), true;
+      const nextActive = typeof active === 'boolean' ? active : u.active;
+      const nextHash = password ? hashPassword(password) : u.password_hash;
+      await db.query('UPDATE viewer_users SET active = $1, password_hash = $2 WHERE id = $3', [nextActive, nextHash, u.id]);
+      if (!nextActive || password) {
+        await db.query('UPDATE viewer_sessions SET revoked_at = $1 WHERE user_id = $2 AND revoked_at IS NULL', [Date.now(), u.id]);
+      }
+      return json(res, 200, { ok: true }), true;
+    }
+    if (mm && m === 'DELETE') {
+      await db.query('DELETE FROM viewer_users WHERE id = $1', [mm[1]]);
+      return json(res, 200, { ok: true }), true;
+    }
 
     if (p === '/api/views' && m === 'GET') {
       const { rows } = await db.query('SELECT * FROM views ORDER BY updated_at DESC');

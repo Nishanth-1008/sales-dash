@@ -1,5 +1,5 @@
 import React, { useMemo, useRef, useState, useEffect } from 'react';
-import { RefreshCw, UploadCloud, Search, Share2, Download, RotateCcw, BarChart3 } from 'lucide-react';
+import { RefreshCw, UploadCloud, Search, Share2, Download, RotateCcw, BarChart3, LogOut } from 'lucide-react';
 import { ThemeToggle } from './common/ThemeToggle';
 import { useDatasetStore, useSelection, useMetrics } from '../state/datasetStore';
 import { useDashboardStore } from '../state/dashboardStore';
@@ -34,7 +34,7 @@ export function ExportMenu() {
     </div>
   );
 }
-export default function Header({ onOpenAi }) {
+export default function Header({ onOpenAi, onLogout }) {
   const { config, dataset, setUploadOpen, refresh, resetDashboard, loading } = useDatasetStore(); const setView = useDashboardStore((s) => s.setView);
   return (
     <header className="topbar">
@@ -45,7 +45,8 @@ export default function Header({ onOpenAi }) {
       <div className="top-actions"><button className="action-btn" onClick={onOpenAi} title="Performance Brief"><BarChart3 size={18} /><span>Brief</span></button><button className="action-btn" onClick={() => setView('views')} title="Save and publish what viewers see"><Share2 size={18} /><span>Views</span></button><ExportMenu /><ThemeToggle />
         <button className="action-btn" onClick={resetDashboard} title="Reset filters and settings to auto-detected defaults"><RotateCcw size={18} /></button>
         <button className="action-btn upload-action-btn" onClick={() => setUploadOpen(true)}><UploadCloud size={18} /><span>Upload</span></button>
-        <button className={`action-btn ${loading ? 'spin' : ''}`} onClick={refresh} title="Re-read the stored workbook"><RefreshCw size={18} /></button></div>
+        <button className={`action-btn ${loading ? 'spin' : ''}`} onClick={refresh} title="Re-read the stored workbook"><RefreshCw size={18} /></button>
+        {onLogout && <button className="action-btn" onClick={onLogout} title="Sign out"><LogOut size={18} /></button>}</div>
     </header>
   );
 }

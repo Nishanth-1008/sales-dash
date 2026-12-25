@@ -142,8 +142,8 @@ th[style*="cursor"]:hover{color:var(--primary)}
 .unconf{font-size:9px;color:var(--warn-fg);margin-left:4px;font-weight:600}
 .metric.panel{overflow:hidden}
 .sortable{cursor:pointer;user-select:none}.sortable:hover{color:var(--primary)}
-.total-row td{font-weight:700;background:var(--surface-2);position:sticky;top:26px}
-thead th{position:sticky;top:0;background:var(--surface);z-index:1}
+.total-row td{font-weight:700;background:var(--surface-2);position:sticky;top:28px;z-index:3}
+thead th{position:sticky;top:0;background:var(--surface);z-index:3}
 .child-row td{background:var(--surface-2);font-size:12px}.exp{display:inline-flex;vertical-align:middle;margin-right:2px;cursor:pointer}
 .bar-cell{display:block;position:relative;min-width:80px;text-align:right}.bar-cell i{position:absolute;left:0;top:0;bottom:0;background:var(--primary)33}.bar-cell span{position:relative;padding:0 3px}
 .num{display:block;text-align:right;font-variant-numeric:tabular-nums}
@@ -464,3 +464,17 @@ button:disabled,[role="button"][aria-disabled="true"],.btn-secondary:disabled,.b
   .matrix-card-sub b { color: var(--text); font-weight: 600; }
 }
 .matrix-mobile { display: none; }
+
+/* ───── Matrix Freeze First Column ───── */
+.table-wrap.freeze-first th:first-child,
+.table-wrap.freeze-first td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  background: var(--surface);
+  box-shadow: 2px 0 6px -2px rgba(0, 0, 0, 0.08);
+}
+.table-wrap.freeze-first thead th:first-child,
+.table-wrap.freeze-first tr.total-row td:first-child { z-index: 4; }
+.table-wrap.freeze-first tr.total-row td:first-child,
+.table-wrap.freeze-first tr.row-selected td:first-child { background: var(--surface-2, var(--surface)); }

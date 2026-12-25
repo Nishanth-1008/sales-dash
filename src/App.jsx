@@ -33,7 +33,7 @@ export const parseRoute = (hash) => {
   return m ? { kind: m[1], id: decodeURIComponent(m[2]) } : { kind: 'admin' };
 };
 
-function AdminApp() {
+function AdminApp({ onLogout, authRequired }) {
   const { init, loading, loadingMsg, error, dataset, setUploadOpen, rev } = useDatasetStore(); const view = useDashboardStore((s) => s.view); const toast = useSessionStore((s) => s.toast);
   const [collapsed, setCollapsed] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
@@ -45,7 +45,7 @@ function AdminApp() {
   const View = VIEWS[view] || DashboardView;
   return (
     <div className={`app-shell ${collapsed ? 'collapsed' : ''} ${aiOpen ? 'ai-open' : ''} ${theme?.density === 'compact' ? 'compact-density' : ''} ${theme?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
-      <Header onOpenAi={() => setAiOpen((v) => !v)} /><Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
+      <Header onOpenAi={() => setAiOpen((v) => !v)} onLogout={authRequired ? onLogout : null} /><Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
       <main className="dashboard"><Boundary resetKey={`${view}-${rev}`}><View /></Boundary></main>
       {loading && <div className="overlay"><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div>}
       {toast && <div className="toast">{toast}</div>}
@@ -59,10 +59,10 @@ export default function App() {
   const [route, setRoute] = useState(() => parseRoute(location.hash)); const [session, setSession] = useState(null);
   useEffect(() => { const h = () => setRoute(parseRoute(location.hash)); addEventListener('hashchange', h); return () => removeEventListener('hashchange', h); }, []);
   useEffect(() => { api.session().then(setSession).catch(() => setSession({ admin: true, authRequired: false, offline: true })); }, [route.kind]);
-  if (route.kind === 'landing') return <Suspense fallback={<div className="center-screen"><div className="loading-screen-brand"><img src="/blue_angels.jpeg" alt="Logo" className="loading-logo" /><div className="loading-bar-wrap"><div className="spinner" /> Loading…</div></div></div>}><LandingPage /></Suspense>;
   if (route.kind === 'v') return <PublicApp slug={route.id} />;
   if (!session) return <div className="center-screen"><div className="loading-screen-brand"><img src="/blue_angels.jpeg" alt="Logo" className="loading-logo" /><div className="loading-bar-wrap"><div className="spinner" /> Loading…</div></div></div>;
   if (!session.admin) return <Login onDone={() => api.session().then(setSession)} />;
+  if (route.kind === 'landing') return <Suspense fallback={<div className="center-screen"><div className="loading-screen-brand"><img src="/blue_angels.jpeg" alt="Logo" className="loading-logo" /><div className="loading-bar-wrap"><div className="spinner" /> Loading…</div></div></div>}><LandingPage /></Suspense>;
   if (route.kind === 'preview') return <PublicApp previewId={route.id} />;
-  return <AdminApp />;
+  return <AdminApp authRequired={!!session.authRequired} onLogout={async () => { await api.logout(); setSession(await api.session()); }} />;
 }

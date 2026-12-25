@@ -119,6 +119,60 @@ export async function getDb() {
         created_at BIGINT NOT NULL
       );
       CREATE INDEX IF NOT EXISTS idx_datasets_series_created ON datasets(series_id, created_at DESC);
+
+      CREATE TABLE IF NOT EXISTS auth_attempts (
+        ip_hash TEXT PRIMARY KEY,
+        fail_count INTEGER NOT NULL DEFAULT 0,
+        locked_until BIGINT NOT NULL DEFAULT 0,
+        updated_at BIGINT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS auth_sessions (
+        id TEXT PRIMARY KEY,
+        created_at BIGINT NOT NULL,
+        expires_at BIGINT NOT NULL,
+        revoked_at BIGINT,
+        ip_hash TEXT,
+        user_agent TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_auth_sessions_exp ON auth_sessions(expires_at);
+
+      CREATE TABLE IF NOT EXISTS app_settings (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS viewer_users (
+        id TEXT PRIMARY KEY,
+        username TEXT NOT NULL UNIQUE,
+        password_hash TEXT NOT NULL,
+        active BOOLEAN NOT NULL DEFAULT TRUE,
+        created_at BIGINT NOT NULL,
+        last_login_at BIGINT,
+        last_seen_at BIGINT,
+        last_view_slug TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS viewer_sessions (
+        id TEXT PRIMARY KEY,
+        user_id TEXT NOT NULL REFERENCES viewer_users(id) ON DELETE CASCADE,
+        created_at BIGINT NOT NULL,
+        expires_at BIGINT NOT NULL,
+        revoked_at BIGINT,
+        ip_hash TEXT
+      );
+
+      CREATE TABLE IF NOT EXISTS viewer_activity (
+        id TEXT PRIMARY KEY,
+        user_id TEXT REFERENCES viewer_users(id) ON DELETE SET NULL,
+        username TEXT NOT NULL,
+        action TEXT NOT NULL,
+        view_slug TEXT,
+        duration_ms BIGINT DEFAULT 0,
+        created_at BIGINT NOT NULL
+      );
+      ALTER TABLE viewer_activity ADD COLUMN IF NOT EXISTS duration_ms BIGINT DEFAULT 0;
+      CREATE INDEX IF NOT EXISTS idx_viewer_activity_created ON viewer_activity(created_at DESC);
     `);
     initialized = true;
   }
