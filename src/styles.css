@@ -408,8 +408,8 @@ button:disabled,[role="button"][aria-disabled="true"],.btn-secondary:disabled,.b
     font-size: 12px;
   }
   .matrix-panel .inline-ms > *:nth-child(2) { display: none; }
-  .matrix-desktop { display: none !important; }
-  .matrix-mobile { display: flex !important; flex-direction: column; gap: 10px; overflow-y: auto; max-height: 100%; padding-right: 2px; }
+  .matrix-desktop { display: block !important; }
+  .matrix-mobile { display: none !important; }
   .matrix-summary {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
