@@ -46,7 +46,8 @@ export default function WidgetSettings() {
       body = <><F label="Row dimension"><MultiSelect single minimal label="" options={dimCols(T).filter((o) => T.cols.find((x) => x.key === o.value).role === 'dimension')} selected={c.dims?.[0] ? [c.dims[0]] : []} onChange={(v) => v[0] && set({ dims: [v[0], ...(c.dims?.[1] && c.dims[1] !== v[0] ? [c.dims[1]] : [])] })} /></F>
         <F label="Then by"><MultiSelect single minimal label="" options={[{ value: '', label: '(none)' }, ...dimCols(T).filter((o) => o.value !== c.dims?.[0] && T.cols.find((x) => x.key === o.value).role === 'dimension')]} selected={[c.dims?.[1] || '']} onChange={(v) => set({ dims: v[0] ? [c.dims[0], v[0]] : [c.dims[0]] })} /></F>
         <F label="Columns" wide><MultiSelect minimal label="" options={all} selected={c.cols || defaultMatrixCols(config)} onChange={(v) => set({ cols: v })} /></F>
-        <Chk label="Freeze first column" value={c.freezeFirstCol} onChange={(v) => set({ freezeFirstCol: v })} /></>; break; }
+        <Chk label="Freeze first column" value={c.freezeFirstCol} onChange={(v) => set({ freezeFirstCol: v })} />
+        <Chk label="Use card layout on mobile" value={c.mobileCards} onChange={(v) => set({ mobileCards: v })} /></>; break; }
     case 'dim': body = <>
       <Sel label="Table" value={c.table} onChange={(v) => set({ table: v, dim: dimCols(tableById(ds, v))[0]?.value, measure: undefined })} options={tOpts} />
       <Sel label="Category" value={c.dim} onChange={(v) => set({ dim: v })} options={dimCols(T)} />

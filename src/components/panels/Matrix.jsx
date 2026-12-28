@@ -17,6 +17,7 @@ export default function Matrix({ w }) {
   const [dims, setDims] = useWCfg(w, 'dims', []);
   const [colsCfg] = useWCfg(w, 'cols', null);
   const [freezeFirstCol] = useWCfg(w, 'freezeFirstCol', false);
+  const [mobileCards] = useWCfg(w, 'mobileCards', false);
   const [d1, d2] = dims.filter((d) => t.cols.some((c) => c.key === d));
   const sel = useSelection(dims.map((d) => ({ table: t.id, col: d })));
   const totals = useMetrics(useSelection());
@@ -52,7 +53,7 @@ export default function Matrix({ w }) {
   const cell = (r, id) => (isMetric(id) ? <span style={ruleStyle(config, id, r.m[id]?.value)}>{fmtMetric(r.m[id], config)}</span> : fmtVal(r.vals[ids.indexOf(id)], config));
   const title = dims.map((d) => t.cols.find((c) => c.key === d)?.label || d).join(' & ') + ' Wise';
   return (
-    <Panel title={title} w={w} tableId={t.id} className="matrix-panel"
+    <Panel title={title} w={w} tableId={t.id} className={`matrix-panel ${mobileCards ? 'matrix-use-cards' : ''}`}
       right={<div className="inline-ms"><MultiSelect single minimal label="Rows" options={dimOpts} selected={d1 ? [d1] : []} onChange={(v) => v[0] && setDims([v[0], ...(d2 && d2 !== v[0] ? [d2] : [])])} />
         <MultiSelect single minimal label="Then" options={[{ value: '', label: '(none)' }, ...dimOpts.filter((o) => o.value !== d1)]} selected={d2 ? [d2] : ['']} onChange={(v) => d1 && setDims(v[0] ? [d1, v[0]] : [d1])} /></div>}>
       {!ids.length ? <div className="no-data">No target/actual columns mapped — see Settings → Measures.</div> : !d1 ? <div className="no-data">Choose a row dimension.</div> : (<>
