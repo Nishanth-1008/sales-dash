@@ -1,0 +1,12 @@
+{
+	"appId": "com.southmt.dashboard.viewer",
+	"appName": "Sales Dashboard",
+	"webDir": "dist",
+	"server": {
+		"url": "https://sales-dash-murex-nu.vercel.app/#/v/sth-secondary-flighting-2",
+		"cleartext": false
+	},
+	"android": {
+		"allowMixedContent": false
+	}
+}

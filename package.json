@@ -16,6 +16,8 @@
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1183.0",
     "@aws-sdk/s3-request-presigner": "^3.1183.0",
+    "@capacitor/android": "^9.2.1",
+    "@capacitor/core": "^9.2.1",
     "@react-three/fiber": "^8.18.0",
     "@tanstack/react-table": "^8.21.3",
     "@types/three": "^0.187.0",
@@ -40,6 +42,7 @@
     "zustand": "^5.1.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "^9.2.1",
     "@neon/config": "^1.14.13",
     "@neon/env": "^2.1.16",
     "@playwright/test": "^1.65.1",

@@ -1,0 +1,12 @@
+{
+	"appId": "com.southmt.dashboard.admin",
+	"appName": "Sales Dashboard Admin",
+	"webDir": "dist",
+	"server": {
+		"url": "https://sales-dash-murex-nu.vercel.app/",
+		"cleartext": false
+	},
+	"android": {
+		"allowMixedContent": false
+	}
+}

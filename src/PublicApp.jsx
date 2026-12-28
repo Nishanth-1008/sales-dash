@@ -74,11 +74,15 @@ export function ViewerLogin({ onDone }) {
 export default function PublicApp({ slug, previewId }) {
   const { loadPublic, dataset, loading, loadingMsg, error, config, publicView } = useDatasetStore(); const toast = useSessionStore((s) => s.toast);
   const [vSession, setVSession] = useState(previewId ? { authenticated: true, viewerAuthRequired: false, username: null } : null);
+  const [pubViews, setPubViews] = useState([]);
   useEffect(() => {
     if (previewId) { loadPublic({ slug, previewId }); return; }
     api.viewerSession().then((vs) => {
       setVSession(vs);
-      if (vs.authenticated) loadPublic({ slug, previewId });
+      if (vs.authenticated) {
+        loadPublic({ slug, previewId });
+        api.listPublic().then(setPubViews).catch(() => {});
+      }
     }).catch(() => { setVSession({ authenticated: true, viewerAuthRequired: false, username: null }); loadPublic({ slug, previewId }); });
   }, [slug, previewId, loadPublic]);
   useEffect(() => {
@@ -102,7 +106,7 @@ export default function PublicApp({ slug, previewId }) {
   useAppearance();
   if (!vSession) return <div className="center-screen"><div className="loading-screen-brand"><img src="/blue_angels.jpeg" alt="Logo" className="loading-logo" /><div className="loading-bar-wrap"><div className="spinner" /> Checking access…</div></div></div>;
   if (vSession.viewerAuthRequired && !vSession.authenticated) {
-    return <ViewerLogin onDone={() => api.viewerSession().then((vs) => { setVSession(vs); if (vs.authenticated) loadPublic({ slug, previewId }); })} />;
+    return <ViewerLogin onDone={() => api.viewerSession().then((vs) => { setVSession(vs); if (vs.authenticated) { loadPublic({ slug, previewId }); api.listPublic().then(setPubViews).catch(() => {}); } })} />;
   }
   const opt = publicView?.spec?.options || {};
   if (error) return <div className="center-screen"><div className="panel err-panel"><h2>This view is not available</h2><p>{error}</p><a className="link-btn" href="#/">Back to the start</a></div></div>;
@@ -112,7 +116,14 @@ export default function PublicApp({ slug, previewId }) {
     <div className={`app-shell public ${th?.density === 'compact' ? 'compact-density' : ''} ${th?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
       {previewId && !publicView.published && <div className="preview-banner"><Eye size={14} /> Draft preview. Viewers cannot open this view until you publish it.</div>}
       <header className="pub-top">
-        <div className="pub-title">{opt.showTitle !== false && <h1>{config.title}</h1>}<span className="hint">{publicView.name}</span></div>
+        <div className="pub-title">
+          {opt.showTitle !== false && <h1>{config.title}</h1>}
+          {!previewId && pubViews.length > 1 ? (
+            <select className="view-switcher" value={publicView.slug} onChange={(e) => { location.hash = `#/v/${encodeURIComponent(e.target.value)}`; }} style={{ fontSize: 12, padding: '3px 8px', borderRadius: 8, border: '1px solid var(--border)', background: 'var(--surface-2)', color: 'var(--text)' }}>
+              {pubViews.map((v) => <option key={v.id} value={v.slug}>{v.name}</option>)}
+            </select>
+          ) : <span className="hint">{publicView.name}</span>}
+        </div>
         <div className="top-actions">{opt.allowExport && <ExportMenu />}<ThemeToggle />{vSession.username && <button className="action-btn" title={`Signed in as ${vSession.username} — Sign out`} onClick={async () => { await api.viewerLogout(); setVSession({ viewerAuthRequired: true, authenticated: false, username: null }); }}><LogOut size={16} /></button>}</div>
       </header>
       <main className="pub-main">
