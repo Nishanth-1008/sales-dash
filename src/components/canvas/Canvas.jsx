@@ -69,6 +69,29 @@ function AddMenu() {
 export default function Canvas({ readOnly = false }) {
   const { config, editMode: storeEdit, setEditMode, selectedWidget, selectWidget, setLayout, duplicateWidget, removeWidget, resetCanvas, patchCanvas, rev } = useDatasetStore();
   const editMode = storeEdit && !readOnly; const { width, containerRef, mounted } = useContainerWidth();
+  React.useEffect(() => {
+    const root = containerRef.current;
+    if (!mounted || !root || typeof IntersectionObserver === 'undefined') return;
+    const cells = [...root.querySelectorAll('.wcell')];
+    const io = new IntersectionObserver((entries) => {
+      entries.forEach((e) => {
+        if (e.isIntersecting) {
+          e.target.classList.add('in-view');
+          e.target.classList.remove('reveal-wait');
+          io.unobserve(e.target);
+        }
+      });
+    }, { threshold: 0.02, rootMargin: '40px 0px 40px 0px' });
+    cells.forEach((el) => {
+      if (el.getBoundingClientRect().top > window.innerHeight * 0.92) {
+        el.classList.add('reveal-wait');
+        io.observe(el);
+      } else {
+        el.classList.add('in-view');
+      }
+    });
+    return () => io.disconnect();
+  }, [mounted, rev, config.canvas.activePage]);
   const cv = config.canvas;
   const dia = useDialog();
   // Breakpoint derivation for read-only viewers (spec 4.7): phone 8-cols, tablet 24-cols,
