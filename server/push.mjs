@@ -59,6 +59,7 @@ export async function notifyPushSubscribers(reason = 'update', db = null) {
       ? 'Fresh sales data is live. Tap to view the latest numbers.'
       : 'A dashboard view was just updated. Tap to open.';
     let sent = 0;
+    const errors = [];
     await Promise.allSettled(tokens.map(async (token) => {
       const r = await fetch(url, {
         method: 'POST',
@@ -78,13 +79,18 @@ export async function notifyPushSubscribers(reason = 'update', db = null) {
           },
         }),
       });
-      if (r.ok) sent++;
-      else if (r.status === 404 || r.status === 410) {
-        memTokens.delete(token);
-        if (db) await db.query('DELETE FROM push_tokens WHERE token = $1', [token]).catch(() => {});
+      if (r.ok) {
+        sent++;
+      } else {
+        const errText = await r.text().catch(() => String(r.status));
+        errors.push(`${r.status}: ${errText.slice(0, 120)}`);
+        if (r.status === 404 || r.status === 410) {
+          memTokens.delete(token);
+          if (db) await db.query('DELETE FROM push_tokens WHERE token = $1', [token]).catch(() => {});
+        }
       }
     }));
-    return { sent, total: tokens.length };
+    return { sent, total: tokens.length, errors };
   } catch (e) {
     return { sent: 0, total: tokens.length, error: e.message };
   }

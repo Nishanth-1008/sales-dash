@@ -14,8 +14,20 @@ export async function initPushSync(onSync: () => void): Promise<void> {
     }
     if (perm.receive !== 'granted') return;
 
+    await PushNotifications.createChannel({
+      id: 'sales_updates',
+      name: 'Sales Updates',
+      description: 'Notifications when sales data or views are updated',
+      importance: 4,
+      visibility: 1,
+    }).catch(() => {});
+
     PushNotifications.addListener('registration', (token) => {
-      api.registerPushToken(token.value).catch(() => {});
+      api.registerPushToken(token.value).catch((e) => console.warn('Push register failed:', e));
+    });
+
+    PushNotifications.addListener('registrationError', (err) => {
+      console.warn('FCM registration error:', err);
     });
 
     PushNotifications.addListener('pushNotificationReceived', () => {

@@ -308,7 +308,7 @@ function Security() {
     <div className="inline-ms" style={{ gap: 8, marginTop: 12 }}>
       {info?.authRequired && <button className="btn-secondary sm-btn" disabled={busy} onClick={signOut}>Sign out</button>}
       {info?.authRequired && <button className="btn-primary sm-btn" disabled={busy} onClick={signOutAll}>Sign out all devices</button>}
-      <button className="btn-secondary sm-btn" disabled={busy} onClick={async () => { try { const r = await api.testPush(); notify(r.error ? `Push: ${r.error}` : `Test notification sent (${r.sent}/${r.total} devices).`); } catch (e) { notify(e.message || 'Failed to send test notification'); } }}>Send Test Notification</button>
+      <button className="btn-secondary sm-btn" disabled={busy} onClick={async () => { try { const r = await api.testPush(); notify(r.error ? `Push: ${r.error}` : r.sent === 0 && r.errors?.length ? `Push failed: ${r.errors[0]}` : `Test notification sent (${r.sent}/${r.total} devices).`); } catch (e) { notify(e.message || 'Failed to send test notification'); } }}>Send Test Notification</button>
     </div>
 
     <hr style={{ margin: '18px 0', border: 0, borderTop: '1px solid var(--border)' }} />
