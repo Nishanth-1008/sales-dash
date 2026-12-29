@@ -326,13 +326,13 @@ export async function handleApi(req, res) {
     }
     if (p === '/api/push/register' && m === 'POST') {
       const { token } = await readJson(req);
-      registerPushToken(token);
+      await registerPushToken(token, db);
       return json(res, 200, { ok: true }), true;
     }
     if (p === '/api/push/test' && m === 'POST') {
       if (!(await isAdmin(req, db))) return json(res, 401, { error: 'Sign in first.' }), true;
-      await notifyPushSubscribers('dataset_uploaded');
-      return json(res, 200, { ok: true }), true;
+      const result = await notifyPushSubscribers('dataset_uploaded', db);
+      return json(res, 200, { ok: true, ...result }), true;
     }
     if (p === '/api/viewer/heartbeat' && m === 'POST') {
       const v = await getViewer(req, db);

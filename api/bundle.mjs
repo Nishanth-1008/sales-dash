@@ -489,9 +489,24 @@ function projectSnapshotForView(parsedWorkbook, spec) {
 
 // server/push.mjs
 import crypto from "node:crypto";
-var tokens = /* @__PURE__ */ new Set();
-function registerPushToken(token) {
-  if (typeof token === "string" && token.length > 10) tokens.add(token);
+var memTokens = /* @__PURE__ */ new Set();
+async function ensureTable(db) {
+  if (!db) return;
+  await db.query("CREATE TABLE IF NOT EXISTS push_tokens (token TEXT PRIMARY KEY, updated_at TIMESTAMPTZ DEFAULT NOW())");
+}
+async function registerPushToken(token, db) {
+  if (typeof token !== "string" || token.length < 10) return;
+  memTokens.add(token);
+  if (db) {
+    await ensureTable(db);
+    await db.query("INSERT INTO push_tokens (token, updated_at) VALUES ($1, NOW()) ON CONFLICT (token) DO UPDATE SET updated_at = NOW()", [token]);
+  }
+}
+async function getTokens(db) {
+  if (!db) return [...memTokens];
+  await ensureTable(db);
+  const { rows } = await db.query("SELECT token FROM push_tokens");
+  return rows.map((r) => r.token);
 }
 async function getAccessToken(sa) {
   const now = Math.floor(Date.now() / 1e3);
@@ -512,18 +527,21 @@ async function getAccessToken(sa) {
   const data = await res.json();
   return data.access_token;
 }
-async function notifyPushSubscribers(reason = "update") {
+async function notifyPushSubscribers(reason = "update", db = null) {
   const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
-  if (!raw || !tokens.size) return;
+  if (!raw) return { sent: 0, total: 0, error: "FIREBASE_SERVICE_ACCOUNT_JSON not set" };
+  const tokens = await getTokens(db);
+  if (!tokens.length) return { sent: 0, total: 0, error: "No registered devices yet" };
   try {
     const sa = JSON.parse(raw);
     const accessToken = await getAccessToken(sa);
-    if (!accessToken) return;
+    if (!accessToken) return { sent: 0, total: tokens.length, error: "Failed to get FCM access token" };
     const url = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
     const isData = reason === "dataset_uploaded";
     const title = isData ? "Sales Dashboard \xB7 New Data" : "Sales Dashboard \xB7 View Updated";
     const body = isData ? "Fresh sales data is live. Tap to view the latest numbers." : "A dashboard view was just updated. Tap to open.";
-    await Promise.allSettled([...tokens].map(async (token) => {
+    let sent = 0;
+    await Promise.allSettled(tokens.map(async (token) => {
       const r = await fetch(url, {
         method: "POST",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
@@ -542,9 +560,16 @@ async function notifyPushSubscribers(reason = "update") {
           }
         })
       });
-      if (r.status === 404 || r.status === 410) tokens.delete(token);
+      if (r.ok) sent++;
+      else if (r.status === 404 || r.status === 410) {
+        memTokens.delete(token);
+        if (db) await db.query("DELETE FROM push_tokens WHERE token = $1", [token]).catch(() => {
+        });
+      }
     }));
-  } catch {
+    return { sent, total: tokens.length };
+  } catch (e) {
+    return { sent: 0, total: tokens.length, error: e.message };
   }
 }
 
@@ -1397,13 +1422,13 @@ async function handleApi(req, res) {
     }
     if (p === "/api/push/register" && m === "POST") {
       const { token } = await readJson(req);
-      registerPushToken(token);
+      await registerPushToken(token, db);
       return json(res, 200, { ok: true }), true;
     }
     if (p === "/api/push/test" && m === "POST") {
       if (!await isAdmin(req, db)) return json(res, 401, { error: "Sign in first." }), true;
-      await notifyPushSubscribers("dataset_uploaded");
-      return json(res, 200, { ok: true }), true;
+      const result = await notifyPushSubscribers("dataset_uploaded", db);
+      return json(res, 200, { ok: true, ...result }), true;
     }
     if (p === "/api/viewer/heartbeat" && m === "POST") {
       const v = await getViewer(req, db);
