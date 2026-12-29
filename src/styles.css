@@ -852,3 +852,30 @@ td, th { font-variant-numeric: tabular-nums; }
     inset 0 -2px 0 rgba(0, 0, 0, 0.18),
     0 2px 6px rgba(16, 185, 129, 0.25);
 }
+
+/* ═════ Ambient Wavy Animated Background ═════ */
+.ambient-waves {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  overflow: hidden;
+}
+.ambient-waves svg {
+  width: 112%;
+  height: 100%;
+  margin-left: -6%;
+  display: block;
+}
+@keyframes waveFloatA {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(28px, -18px, 0); }
+}
+@keyframes waveFloatB {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(-28px, 18px, 0); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ambient-waves .wave-a { animation: waveFloatA 18s ease-in-out infinite alternate; }
+  .ambient-waves .wave-b { animation: waveFloatB 22s ease-in-out infinite alternate; }
+}

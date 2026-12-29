@@ -4,6 +4,7 @@ import Canvas from './components/canvas/Canvas';
 import FilterBar from './components/explorer/FilterBar';
 import { ExportMenu } from './components/Header';
 import { ThemeToggle, useAppearance } from './components/common/ThemeToggle';
+import AmbientWaves from './components/common/AmbientWaves';
 import { useDatasetStore } from './state/datasetStore';
 import { useSessionStore } from './state/sessionStore';
 import { api } from './engine/api';
@@ -29,6 +30,7 @@ export function Login({ onDone }) {
   };
   return (
     <div className="auth-stage">
+      <AmbientWaves />
       <div className="auth-ambient" aria-hidden="true" />
       <div className="login-card glass-panel">
         <div className="auth-brand">
@@ -67,6 +69,7 @@ export function ViewerLogin({ onDone }) {
   };
   return (
     <div className="auth-stage">
+      <AmbientWaves />
       <div className="auth-ambient" aria-hidden="true" />
       <div className="login-card glass-panel">
         <div className="auth-brand">
@@ -132,6 +135,7 @@ export default function PublicApp({ slug, previewId }) {
   const th = config.theme;
   return (
     <div className={`app-shell public ${th?.density === 'compact' ? 'compact-density' : ''} ${th?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
+      <AmbientWaves />
       {previewId && !publicView.published && <div className="preview-banner"><Eye size={14} /> Draft preview. Viewers cannot open this view until you publish it.</div>}
       <header className="pub-top">
         <div className="pub-title">

@@ -11,6 +11,7 @@ import SettingsView from './views/SettingsView';
 import ViewsView from './views/ViewsView';
 import AiInsightsView from './views/AiInsightsView';
 import PublicApp, { Login } from './PublicApp';
+import AmbientWaves from './components/common/AmbientWaves';
 const LandingPage = lazy(() => import('./views/LandingPage'));
 import { useAppearance } from './components/common/ThemeToggle';
 import { useDatasetStore } from './state/datasetStore';
@@ -45,6 +46,7 @@ function AdminApp({ onLogout, authRequired }) {
   const View = VIEWS[view] || DashboardView;
   return (
     <div className={`app-shell ${collapsed ? 'collapsed' : ''} ${aiOpen ? 'ai-open' : ''} ${theme?.density === 'compact' ? 'compact-density' : ''} ${theme?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
+      <AmbientWaves />
       <Header onOpenAi={() => setAiOpen((v) => !v)} onLogout={authRequired ? onLogout : null} /><Sidebar collapsed={collapsed} setCollapsed={setCollapsed} />
       <main className="dashboard"><Boundary resetKey={`${view}-${rev}`}><View /></Boundary></main>
       {loading && <div className="overlay"><div className="loading-bar-wrap"><div className="spinner" /> {loadingMsg}</div></div>}
