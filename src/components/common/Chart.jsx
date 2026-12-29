@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useRef } from 'react';
 import ReactECharts from 'echarts-for-react';
 import { registerTheme } from 'echarts/core';
 import { useDatasetStore } from '../../state/datasetStore';
@@ -19,7 +19,15 @@ function themeize(o, t, dark) {
 }
 function Chart({ option, onEvents, height = '100%' }) {
   const theme = useDatasetStore((s) => s.config?.theme) || DEFAULT_THEME; const dark = useSessionStore((s) => s.dark);
+  const wrapRef = useRef(null); const chartRef = useRef(null);
+  useEffect(() => {
+    const el = wrapRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => { try { chartRef.current?.getEchartsInstance()?.resize(); } catch {} });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
   const opt = useMemo(() => ({ color: dark ? theme.palette.map((c) => lift(c)) : theme.palette, animation: false, textStyle: { fontFamily: 'var(--font), system-ui, sans-serif' }, ...themeize(option, theme, dark) }), [option, theme, dark]);
-  return <ReactECharts key={dark ? 'd' : 'l'} theme={dark ? 'dash-dark' : undefined} option={opt} onEvents={onEvents} style={{ height, width: '100%' }} notMerge lazyUpdate />;
+  return <div ref={wrapRef} style={{ width: '100%', height, minWidth: 0 }}><ReactECharts ref={chartRef} key={dark ? 'd' : 'l'} theme={dark ? 'dash-dark' : undefined} option={opt} onEvents={onEvents} style={{ height: '100%', width: '100%' }} notMerge lazyUpdate /></div>;
 }
 export default React.memo(Chart);

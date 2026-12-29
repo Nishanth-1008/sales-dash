@@ -17,13 +17,13 @@ export default function TargetComparison({ w }) {
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, []);
-  const option = useMemo(() => ({ grid: { left: 8, right: 8, top: 24, bottom: 8, containLabel: true }, tooltip: { trigger: 'axis', valueFormatter: (v) => fmtNum(v) }, xAxis: { type: 'category', data: bars.map((b) => b.label), axisLabel: { fontSize: isMobile ? 10 : 11, interval: 0, rotate: isMobile ? 28 : 0 } }, yAxis: { type: 'value', axisLabel: { formatter: (v) => fmtNum(v, 0) } }, series: [{ type: 'bar', barMaxWidth: 36, data: bars.map((b, i) => ({ value: b.value, itemStyle: { color: b.id === 'target' ? config.theme?.accent : b.id === 'actual' ? config.theme?.primary : config.theme?.secondary } })), label: { show: true, position: 'top', fontSize: 11, formatter: (p) => fmtNum(p.value, 0) } }] }), [JSON.stringify(bars), config.theme, isMobile]); // eslint-disable-line
+  const option = useMemo(() => ({ grid: { left: 4, right: 4, top: 22, bottom: 4, containLabel: true }, tooltip: { trigger: 'axis', confine: true, valueFormatter: (v) => fmtNum(v) }, xAxis: { type: 'category', data: bars.map((b) => b.label), axisLabel: { fontSize: isMobile ? 9 : 11, interval: 0, rotate: isMobile ? 28 : 0 } }, yAxis: { type: 'value', axisLabel: { fontSize: isMobile ? 10 : 11, formatter: (v) => fmtNum(v, 0) } }, series: [{ type: 'bar', barMaxWidth: isMobile ? 22 : 36, data: bars.map((b, i) => ({ value: b.value, itemStyle: { color: b.id === 'target' ? config.theme?.accent : b.id === 'actual' ? config.theme?.primary : config.theme?.secondary } })), label: { show: true, position: 'top', fontSize: isMobile ? 10 : 11, formatter: (p) => fmtNum(p.value, 0) } }] }), [JSON.stringify(bars), config.theme, isMobile]); // eslint-disable-line
   return (
     <Panel title="Target vs Achievement" w={w} className="chart-panel">
       {!bars.length ? <div className="no-data">Map a target and actual column in Settings to compare.</div> : (
         <div className="target-content">
-          <div className="target-donut">{gauge ? <div style={{ width: 150, height: 130 }}><Chart option={gauge} /></div> : <div className="no-data" title={ach?.error}>Achievement N/A</div>}<div className="target-label">{ach?.def?.label}<br /><b>{fmtMetric(ach, config)}</b></div></div>
-          <div style={{ flex: 1, height: 200, minWidth: 0 }}><Chart option={option} /></div>
+          <div className="target-donut">{gauge ? <div className="target-gauge-box" style={{ width: 150, height: 130 }}><Chart option={gauge} /></div> : <div className="no-data" title={ach?.error}>Achievement N/A</div>}<div className="target-label">{ach?.def?.label}<br /><b>{fmtMetric(ach, config)}</b></div></div>
+          <div style={{ flex: 1, height: '100%', minHeight: 175, minWidth: 0, overflow: 'hidden' }}><Chart option={option} /></div>
         </div>)}
     </Panel>
   );

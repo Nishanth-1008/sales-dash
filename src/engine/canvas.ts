@@ -150,15 +150,16 @@ export function derivePhone(canvas: CanvasV2): CanvasV2 {
   const cols = BREAKPOINTS.phone;
   const pages = canvas.pages.map((pg) => {
     const ordered = [...pg.widgets].sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
-    let row = 0, x = 0;
+    let row = 0, x = 0, rowH = 0;
     const widgets = ordered.map((w) => {
-      const isPacing = w.type === 'kpi' && (w.cfg?.kind === 'pacing' || w.cfg?.metric === 'pacing' || w.pos.w < 10);
+      const isPacing = w.type === 'kpi' && (w.cfg?.kind === 'pacing' || w.cfg?.preset === 'pacing' || w.cfg?.metric === 'pacing');
       const wdt = w.type === 'kpi' ? (isPacing ? 8 : 4) : 8;
-      const h = isPacing ? 4 : w.type === 'kpi' ? 5 : w.type === 'text' ? w.pos.h : w.type === 'matrix' ? Math.max(w.pos.h, 24) : Math.min(Math.max(w.pos.h, 14), 18);
-      if (x + wdt > cols) { x = 0; row += h; }
+      const h = isPacing ? 4 : w.type === 'kpi' ? 5 : w.type === 'text' ? w.pos.h : w.type === 'matrix' ? Math.max(w.pos.h, 22) : w.type === 'target' ? 13 : Math.min(Math.max(w.pos.h, 12), 16);
+      if (x + wdt > cols) { row += rowH; x = 0; rowH = 0; }
       const pos = { x, y: row, w: wdt, h };
       x += wdt;
-      if (x >= cols) { x = 0; row += h; }
+      rowH = Math.max(rowH, h);
+      if (x >= cols) { row += rowH; x = 0; rowH = 0; }
       return { ...w, pos };
     });
     return { ...pg, widgets };
