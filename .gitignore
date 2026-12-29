@@ -38,3 +38,4 @@ EOF
 data/
 .neon
 .env
+android/app/google-services.json
