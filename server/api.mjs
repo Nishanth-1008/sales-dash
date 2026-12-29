@@ -330,7 +330,7 @@ export async function handleApi(req, res) {
       return json(res, 200, { ok: true }), true;
     }
     if (p === '/api/push/test' && m === 'POST') {
-      if (!(await requireAdmin(req, res, db))) return true;
+      if (!(await isAdmin(req, db))) return json(res, 401, { error: 'Sign in first.' }), true;
       await notifyPushSubscribers('dataset_uploaded');
       return json(res, 200, { ok: true }), true;
     }
