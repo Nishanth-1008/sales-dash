@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { api } from '../engine/api';
-import { useDatasetStore } from '../state/datasetStore';
+import { useDatasetStore, useSelection, useMetrics } from '../state/datasetStore';
 import { useDashboardStore } from '../state/dashboardStore';
 import { useSessionStore } from '../state/sessionStore';
 import { parseExpr, formulaIds, DEFAULT_THEME } from '../engine/calc';
@@ -11,12 +11,14 @@ import { fmtNum, setFmt, FMT } from '../engine/util';
 const PRESETS = { Forest: ['#174c33', '#c99a21', '#4f8a69', '#a84949', '#7aa38d', '#8d6e2f', '#2f6f8f', '#b57b9b', '#6b7f3a', '#555d57'], Ocean: ['#0b4f6c', '#f2a65a', '#20a4f3', '#c44536', '#6aa6b8', '#7d5ba6', '#2e8b57', '#d17a22', '#4a6fa5', '#555d57'], Slate: ['#334155', '#f59e0b', '#64748b', '#dc2626', '#0ea5e9', '#16a34a', '#a855f7', '#ea580c', '#475569', '#94a3b8'], Sunset: ['#7c2d12', '#f59e0b', '#be123c', '#0f766e', '#b45309', '#6d28d9', '#1d4ed8', '#4d7c0f', '#9a3412', '#57534e'] };
 const Row = ({ label, children, hint }) => <label className="wf"><span>{label}</span>{children}{hint && <small className="hint">{hint}</small>}</label>;
 
-function FormulaRow({ m, config, setConfig }) {
+function FormulaRow({ m, config, setConfig, live }) {
   let err = ''; try { parseExpr(m.formula); const known = new Set([...Object.keys(config.measures), ...Object.keys(config.params), ...config.metrics.map((x) => x.id)]); const bad = formulaIds(m.formula).filter((i) => !known.has(i) && !['max', 'min', 'abs', 'round', 'iff'].includes(i)); if (bad.length) err = `Unknown: ${bad.join(', ')}`; } catch (e) { err = e.message; }
   const upd = (patch) => setConfig({ metrics: config.metrics.map((x) => (x.id === m.id ? { ...x, ...patch } : x)) });
+  const valStr = live?.value == null ? (live?.error || 'N/A') : m.format === 'percent' ? `${fmtNum(live.value, 1)}%` : fmtNum(live.value);
   return (
     <tr><td><input value={m.label} onChange={(e) => upd({ label: e.target.value })} /></td><td><code>{m.id}</code></td>
       <td><input className={err ? 'bad' : ''} value={m.formula} onChange={(e) => upd({ formula: e.target.value })} />{err && <div className="err-inline">{err}</div>}</td>
+      <td><b>{valStr}</b></td>
       <td><select value={m.format} onChange={(e) => upd({ format: e.target.value })}><option value="number">number</option><option value="percent">percent</option></select></td>
       <td title={m.note}><label className="check"><input type="checkbox" checked={m.confirmed !== false} onChange={(e) => upd({ confirmed: e.target.checked })} />confirmed</label></td>
       <td><button className="chip-x" onClick={() => setConfig({ metrics: config.metrics.filter((x) => x.id !== m.id) })}>×</button></td></tr>
@@ -75,6 +77,7 @@ const slugId = (s) => String(s || '').trim().toLowerCase().replace(/[^a-z0-9]+/g
 
 function Measures({ config, setConfig, pt }) {
   const numCols = pt.cols.filter((c) => c.type === 'number');
+  const liveMetrics = useMetrics(useSelection());
   const [mCol, setMCol] = useState('');
   const [mId, setMId] = useState('');
   const [nLabel, setNLabel] = useState('');
@@ -114,6 +117,14 @@ function Measures({ config, setConfig, pt }) {
   };
 
   const varList = [...Object.keys(config.measures || {}), 'daysInMonth', 'daysElapsed', ...config.metrics.map((m) => m.id)];
+  const varVal = (v) => {
+    if (v === 'daysInMonth') return config.params?.daysInMonth;
+    if (v === 'daysElapsed') return config.params?.daysElapsed;
+    const m = liveMetrics[v];
+    if (!m || m.value == null) return null;
+    const isPct = config.metrics.find((x) => x.id === v)?.format === 'percent';
+    return isPct ? `${fmtNum(m.value, 1)}%` : fmtNum(m.value);
+  };
 
   return <>
     <div className="panel-head"><h2>Measures (column mapping)</h2><span className="hint">Variables for formulas. Detected automatically from <b>{pt.name}</b>.</span></div>
@@ -147,15 +158,18 @@ function Measures({ config, setConfig, pt }) {
     <h3 className="sub">Metric formulas</h3>
     <div className="var-chips" title="Click a variable to insert it into the new metric formula">
       <span className="hint">Variables:</span>
-      {varList.map((v) => (
-        <button key={v} type="button" className="var-chip" onClick={() => setNFormula((f) => (f ? `${f} ${v}` : v))}>
-          <code>{v}</code>
-        </button>
-      ))}
+      {varList.map((v) => {
+        const val = varVal(v);
+        return (
+          <button key={v} type="button" className="var-chip" onClick={() => setNFormula((f) => (f ? `${f} ${v}` : v))}>
+            <code>{v}</code>{val != null && <small style={{ marginLeft: 4, opacity: 0.75 }}>= {val}</small>}
+          </button>
+        );
+      })}
     </div>
     <p className="hint">Functions: <code>max</code>, <code>min</code>, <code>abs</code>, <code>round</code>, <code>iff</code>. A metric whose inputs are missing shows &ldquo;N/A&rdquo; with the reason.</p>
 
-    <div className="table-wrap formula-table"><table><thead><tr><th>Label</th><th>Id</th><th>Formula</th><th>Format</th><th>Definition</th><th /></tr></thead><tbody>{config.metrics.map((m) => <FormulaRow key={m.id} m={m} config={config} setConfig={setConfig} />)}</tbody></table></div>
+    <div className="table-wrap formula-table"><table><thead><tr><th>Label</th><th>Id</th><th>Formula</th><th>Live value</th><th>Format</th><th>Definition</th><th /></tr></thead><tbody>{config.metrics.map((m) => <FormulaRow key={m.id} m={m} config={config} setConfig={setConfig} live={liveMetrics[m.id]} />)}</tbody></table></div>
 
     <div className="metric-add-bar">
       <input placeholder="Metric label (e.g. Net Margin)" value={nLabel} onChange={(e) => { const v = e.target.value; setNLabel(v); if (!nidTouched) setNid(slugId(v)); }} />
