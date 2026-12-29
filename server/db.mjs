@@ -173,6 +173,19 @@ export async function getDb() {
       );
       ALTER TABLE viewer_activity ADD COLUMN IF NOT EXISTS duration_ms BIGINT DEFAULT 0;
       CREATE INDEX IF NOT EXISTS idx_viewer_activity_created ON viewer_activity(created_at DESC);
+
+      ALTER TABLE views ADD COLUMN IF NOT EXISTS locked INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS view_versions (
+        id TEXT PRIMARY KEY,
+        view_id TEXT NOT NULL REFERENCES views(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        spec TEXT NOT NULL,
+        workbook_id TEXT,
+        created_at BIGINT NOT NULL,
+        note TEXT DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_view_versions_view ON view_versions(view_id, created_at DESC);
     `);
     initialized = true;
   }

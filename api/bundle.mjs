@@ -173,6 +173,19 @@ async function getDb() {
       );
       ALTER TABLE viewer_activity ADD COLUMN IF NOT EXISTS duration_ms BIGINT DEFAULT 0;
       CREATE INDEX IF NOT EXISTS idx_viewer_activity_created ON viewer_activity(created_at DESC);
+
+      ALTER TABLE views ADD COLUMN IF NOT EXISTS locked INTEGER NOT NULL DEFAULT 0;
+
+      CREATE TABLE IF NOT EXISTS view_versions (
+        id TEXT PRIMARY KEY,
+        view_id TEXT NOT NULL REFERENCES views(id) ON DELETE CASCADE,
+        name TEXT NOT NULL,
+        spec TEXT NOT NULL,
+        workbook_id TEXT,
+        created_at BIGINT NOT NULL,
+        note TEXT DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_view_versions_view ON view_versions(view_id, created_at DESC);
     `);
     initialized = true;
   }
@@ -1172,11 +1185,26 @@ var rowToView = (r, withSpec = true) => r && {
   description: r.description,
   published: !!r.published,
   listed: !!r.listed,
+  locked: !!r.locked,
   workbookId: r.workbook_id,
   datasetPolicy: r.dataset_policy ?? "latest",
   createdAt: Number(r.created_at),
   updatedAt: Number(r.updated_at),
   ...withSpec ? { spec: JSON.parse(r.spec) } : {}
+};
+var saveViewVersion = async (db, cur, note = "Before update") => {
+  if (!cur) return;
+  try {
+    await db.query(
+      "INSERT INTO view_versions (id, view_id, name, spec, workbook_id, created_at, note) VALUES ($1,$2,$3,$4,$5,$6,$7)",
+      [crypto2.randomUUID(), cur.id, cur.name, cur.spec, cur.workbook_id || null, Date.now(), note]
+    );
+    await db.query(
+      "DELETE FROM view_versions WHERE view_id = $1 AND id NOT IN (SELECT id FROM view_versions WHERE view_id = $1 ORDER BY created_at DESC LIMIT 25)",
+      [cur.id]
+    );
+  } catch {
+  }
 };
 var uniqueSlug = async (db, base, selfId) => {
   let s = base, i = 2;
@@ -1449,15 +1477,21 @@ async function handleApi(req, res) {
       const cur = (await db.query("SELECT * FROM views WHERE id = $1", [mm[1]])).rows[0];
       if (!cur) return json(res, 404, { error: "View not found." }), true;
       const b = await readJson(req);
+      const isUnlockOnly = cur.locked && b.locked === false && Object.keys(b).every((k) => k === "locked");
+      if (cur.locked && !isUnlockOnly) {
+        return json(res, 423, { error: "This view is locked. Unlock it first before making changes." }), true;
+      }
+      if (b.spec || b.name || b.slug) await saveViewVersion(db, cur, b.spec ? "Before update" : "Before edit");
       const nextSlug = b.slug ? await uniqueSlug(db, slugify(b.slug), cur.id) : cur.slug;
       await db.query(
-        "UPDATE views SET slug=$1, name=$2, description=$3, published=$4, listed=$5, workbook_id=$6, dataset_policy=$7, spec=$8, updated_at=$9 WHERE id=$10",
+        "UPDATE views SET slug=$1, name=$2, description=$3, published=$4, listed=$5, locked=$6, workbook_id=$7, dataset_policy=$8, spec=$9, updated_at=$10 WHERE id=$11",
         [
           nextSlug,
           b.name?.trim() || cur.name,
           b.description ?? cur.description,
           b.published === void 0 ? cur.published : b.published ? 1 : 0,
           b.listed === void 0 ? cur.listed : b.listed ? 1 : 0,
+          b.locked === void 0 ? cur.locked || 0 : b.locked ? 1 : 0,
           b.workbookId ?? cur.workbook_id,
           b.datasetPolicy ?? cur.dataset_policy ?? "latest",
           b.spec ? JSON.stringify(b.spec) : cur.spec,
@@ -1465,14 +1499,42 @@ async function handleApi(req, res) {
           cur.id
         ]
       );
-      await logAudit(db, actor.actorId, "view.update", "view", cur.id, { slug: nextSlug });
+      await logAudit(db, actor.actorId, "view.update", "view", cur.id, { slug: nextSlug, locked: b.locked });
       const { rows } = await db.query("SELECT * FROM views WHERE id = $1", [cur.id]);
       return json(res, 200, rowToView(rows[0])), true;
     }
     if (mm && m === "DELETE") {
+      const cur = (await db.query("SELECT id, locked FROM views WHERE id = $1", [mm[1]])).rows[0];
+      if (cur?.locked) return json(res, 423, { error: "This view is locked. Unlock it before deleting." }), true;
       await db.query("DELETE FROM views WHERE id = $1", [mm[1]]);
       await logAudit(db, actor.actorId, "view.delete", "view", mm[1]);
       return json(res, 200, { ok: true }), true;
+    }
+    mm = p.match(/^\/api\/views\/([\w-]+)\/versions$/);
+    if (mm && m === "GET") {
+      const { rows } = await db.query("SELECT id, view_id, name, workbook_id, created_at, note, spec FROM view_versions WHERE view_id = $1 ORDER BY created_at DESC LIMIT 25", [mm[1]]);
+      return json(res, 200, rows.map((r) => {
+        let widgets = 0;
+        try {
+          widgets = JSON.parse(r.spec || "{}")?.config?.canvas?.pages?.reduce((n, pg2) => n + (pg2.widgets?.length || 0), 0) || 0;
+        } catch {
+        }
+        return { id: r.id, viewId: r.view_id, name: r.name, workbookId: r.workbook_id, createdAt: Number(r.created_at), note: r.note, widgets };
+      })), true;
+    }
+    mm = p.match(/^\/api\/views\/([\w-]+)\/restore$/);
+    if (mm && m === "POST") {
+      const cur = (await db.query("SELECT * FROM views WHERE id = $1", [mm[1]])).rows[0];
+      if (!cur) return json(res, 404, { error: "View not found." }), true;
+      if (cur.locked) return json(res, 423, { error: "This view is locked. Unlock it before restoring." }), true;
+      const { versionId } = await readJson(req);
+      const ver = (await db.query("SELECT * FROM view_versions WHERE id = $1 AND view_id = $2", [versionId, cur.id])).rows[0];
+      if (!ver) return json(res, 404, { error: "Version not found." }), true;
+      await saveViewVersion(db, cur, "Before restore");
+      await db.query("UPDATE views SET spec = $1, workbook_id = $2, name = $3, updated_at = $4 WHERE id = $5", [ver.spec, ver.workbook_id ?? cur.workbook_id, ver.name || cur.name, Date.now(), cur.id]);
+      await logAudit(db, actor.actorId, "view.restore", "view", cur.id, { versionId });
+      const { rows } = await db.query("SELECT * FROM views WHERE id = $1", [cur.id]);
+      return json(res, 200, rowToView(rows[0])), true;
     }
     if (p === "/api/workbooks" && m === "POST") {
       const buf = await readBody(req);

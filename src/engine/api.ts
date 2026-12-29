@@ -44,6 +44,8 @@ export const api = {
   createView: (b: any) => call('/views', { method: 'POST', body: b }),
   updateView: (id: string, b: any) => call(`/views/${id}`, { method: 'PUT', body: b }),
   deleteView: (id: string) => call(`/views/${id}`, { method: 'DELETE' }),
+  listViewVersions: (id: string) => call(`/views/${id}/versions`),
+  restoreViewVersion: (id: string, versionId: string) => call(`/views/${id}/restore`, { method: 'POST', body: { versionId } }),
   uploadWorkbook: (buffer: any, name: string) => call('/workbooks', { method: 'POST', raw: true, body: buffer, headers: { 'X-Filename': encodeURIComponent(name), 'Content-Type': 'application/octet-stream' } }),
   /** POST the workbook to /api/datasets: server parses, validates contract, stores gzip snapshot. Returns { datasetId, workbookId, businessDate, report }. */
   createDataset: (buffer: any, name: string, opts: { date?: string; lock?: boolean; seriesId?: string } = {}) => {

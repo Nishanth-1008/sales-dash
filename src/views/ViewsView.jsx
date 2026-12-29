@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import Swal from 'sweetalert2';
-import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, Plus, Globe, FileClock, LayoutGrid } from 'lucide-react';
+import { Copy, ExternalLink, Eye, EyeOff, Trash2, Pencil, RefreshCw, Database, Plus, Globe, FileClock, LayoutGrid, Lock, Unlock, History } from 'lucide-react';
 import { useDatasetStore } from '../state/datasetStore';
 import { useDashboardStore } from '../state/dashboardStore';
 import { useSessionStore } from '../state/sessionStore';
@@ -52,8 +52,27 @@ function Editor({ initial, onClose }) {
 export default function ViewsView() {
   const { views, viewsBusy, config, loadViews, patchView, deleteView, saveViewFromCurrent, setConfig } = useDatasetStore(); const notify = useSessionStore((s) => s.notify); const setView = useDashboardStore((s) => s.setView);
   const [edit, setEdit] = useState(null);
+  const [histView, setHistView] = useState(null);
+  const [versions, setVersions] = useState([]);
+  const [histBusy, setHistBusy] = useState(false);
   const dia = useDialog();
   useEffect(() => { loadViews(); }, [loadViews]);
+  const openHistory = async (v) => {
+    setHistView(v); setHistBusy(true); setVersions([]);
+    try { setVersions(await api.listViewVersions(v.id)); }
+    catch (e) { notify(e.message); }
+    finally { setHistBusy(false); }
+  };
+  const restoreVersion = async (ver) => {
+    if (!histView) return;
+    if (histView.locked) { notify('Unlock this view first before restoring.'); return; }
+    try {
+      await api.restoreViewVersion(histView.id, ver.id);
+      await loadViews();
+      notify(`Restored “${histView.name}” to snapshot from ${new Date(ver.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}.`);
+      setHistView(null);
+    } catch (e) { notify(e.message); }
+  };
   const fromView = (v) => ({ id: v.id, name: v.name, slug: v.slug, description: v.description, published: v.published, listed: v.listed, pageIds: v.spec.pageIds || [], filterIds: v.spec.options?.filterIds || v.spec.config.filters.map(fk), useCurrentFilters: Object.keys(v.spec.filters || {}).length > 0, showFilterBar: v.spec.options?.showFilterBar !== false, showTitle: v.spec.options?.showTitle !== false, allowExport: !!v.spec.options?.allowExport, theme: v.spec.options?.theme || 'system', datasetPolicy: v.datasetPolicy ?? 'latest' });
   const resnap = async (v) => {
     const res = await Swal.fire({
@@ -90,22 +109,48 @@ export default function ViewsView() {
         <div className="inline-ms"><button className="btn-primary sm-btn" onClick={() => setEdit({})}><Plus size={14} /> Save current dashboard as view</button><button className="btn-secondary sm-btn" onClick={() => api.downloadDb().catch((e) => notify(e.message))} title="Server data lives in Neon Postgres; there is no single .db file to download"><Database size={14} /> Server data</button><button className={`btn-secondary sm-btn ${viewsBusy ? 'spin' : ''}`} onClick={loadViews}><RefreshCw size={14} /></button></div></div>
         <p className="hint">Views and snapshots live in Neon Postgres; viewers get only the pages, filters and charts you choose here.</p></div>
       {edit && <Editor initial={edit.id ? fromView(edit) : null} onClose={() => setEdit(null)} />}
+      {histView && (
+        <div className="panel view-editor">
+          <div className="panel-head"><h2>Version history — {histView.name}</h2><button className="btn-secondary sm" onClick={() => setHistView(null)}>Close</button></div>
+          <p className="hint">A backup snapshot is automatically saved before every edit, update, or restore.</p>
+          {histBusy ? <p className="hint">Loading versions…</p> : (
+            <div className="table-wrap" style={{ maxHeight: 260, marginTop: 8 }}>
+              <table>
+                <thead><tr><th>Saved at</th><th>Reason</th><th>Widgets</th><th>Action</th></tr></thead>
+                <tbody>
+                  {versions.map((ver) => (
+                    <tr key={ver.id}>
+                      <td>{new Date(ver.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</td>
+                      <td>{ver.note || 'Snapshot'}</td>
+                      <td>{ver.widgets}</td>
+                      <td><button className="btn-secondary sm" disabled={histView.locked} title={histView.locked ? 'Unlock view first' : 'Restore this version'} onClick={() => restoreVersion(ver)}>Restore</button></td>
+                    </tr>
+                  ))}
+                  {!versions.length && <tr><td colSpan={4} className="no-data">No previous versions recorded yet.</td></tr>}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
       <div className="views-grid">
         {sorted.map((v) => (
           <div className="panel vcard" key={v.id}>
-            <div className="vcard-h"><b>{v.name}</b><span className={`status ${v.published ? '' : 'gold'}`}>{v.published ? 'Published' : 'Draft'}</span></div>
+            <div className="vcard-h"><b>{v.name}</b><div className="inline-ms" style={{ gap: 6 }}>{v.locked && <span className="status gold"><Lock size={11} style={{ verticalAlign: -1, marginRight: 3 }} />Locked</span>}<span className={`status ${v.published ? '' : 'gold'}`}>{v.published ? 'Published' : 'Draft'}</span></div></div>
             {v.description && <p className="hint">{v.description}</p>}
             <small className="hint">{v.spec.pageIds?.length || 0} page(s) · {v.spec.fileName} · updated {new Date(v.updatedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}{!v.listed && ' · link only'}</small>
             {v.published && <code className="vlink" title={link(v.slug)}>{link(v.slug)}</code>}
             <div className="vcard-actions">
               {v.published ? <><button className="btn-secondary sm" onClick={() => copy(v)}><Copy size={13} /> Copy link</button><a className="btn-secondary sm" href={`#/v/${v.slug}`} target="_blank" rel="noreferrer"><ExternalLink size={13} /> Open</a></> : <a className="btn-secondary sm" href={`#/preview/${v.id}`} target="_blank" rel="noreferrer"><FileClock size={13} /> Preview</a>}
-              <button className="btn-secondary sm" onClick={() => patchView(v.id, { published: !v.published })}>{v.published ? <><EyeOff size={13} /> Unpublish</> : <><Globe size={13} /> Publish</>}</button>
-              <button className="btn-secondary sm" onClick={() => setEdit(v)}><Pencil size={13} /> Edit</button>
-              <button className="btn-secondary sm danger" onClick={async () => { if (await dia.confirm(`Delete “${v.name}”? Its link stops working.`)) deleteView(v.id); }}><Trash2 size={13} /></button>
+              <button className="btn-secondary sm" onClick={() => patchView(v.id, { locked: !v.locked })} title={v.locked ? 'Unlock view to allow edits' : 'Lock view to prevent accidental overwrites'}>{v.locked ? <><Unlock size={13} /> Unlock</> : <><Lock size={13} /> Lock</>}</button>
+              <button className="btn-secondary sm" disabled={v.locked} onClick={() => patchView(v.id, { published: !v.published })}>{v.published ? <><EyeOff size={13} /> Unpublish</> : <><Globe size={13} /> Publish</>}</button>
+              <button className="btn-secondary sm" disabled={v.locked} title={v.locked ? 'Unlock view to edit' : 'Edit view'} onClick={() => setEdit(v)}><Pencil size={13} /> Edit</button>
+              <button className="btn-secondary sm" onClick={() => openHistory(v)} title="View previous snapshots and restore"><History size={13} /> History</button>
+              <button className="btn-secondary sm danger" disabled={v.locked} title={v.locked ? 'Unlock view to delete' : 'Delete view'} onClick={async () => { if (await dia.confirm(`Delete “${v.name}”? Its link stops working.`)) deleteView(v.id); }}><Trash2 size={13} /></button>
             </div>
             <div className="vcard-sync-actions">
               <button className="btn-secondary sm btn-apply-view" onClick={() => applyToDashboard(v)} title="Load this view's settings and layout into the admin dashboard"><LayoutGrid size={13} /> Apply to dashboard</button>
-              <button className="btn-secondary sm btn-update-view" onClick={() => resnap(v)} title="Replace the layout, theme, formulas and workbook with the current admin dashboard"><RefreshCw size={13} /> Update from dashboard</button>
+              <button className="btn-secondary sm btn-update-view" disabled={v.locked} onClick={() => resnap(v)} title={v.locked ? 'Locked — unlock this view before updating from dashboard' : 'Replace the layout, theme, formulas and workbook with the current admin dashboard'}><RefreshCw size={13} /> Update from dashboard</button>
             </div>
           </div>))}
         {!sorted.length && !viewsBusy && <div className="panel empty-canvas"><Eye size={20} /><p>No views yet. Arrange the dashboard the way viewers should see it, then choose “Save current dashboard as view”.</p></div>}
