@@ -28,21 +28,30 @@ export function Login({ onDone }) {
     finally { setBusy(false); }
   };
   return (
-    <div className="center-screen"><div className="login-card panel">
-      <h2>Sales dashboards</h2>
-      {views.length > 0 && <><h3 className="sub">Published views</h3><div className="pub-list">{views.map((v) => <a key={v.id} href={`#/v/${v.slug}`}><b>{v.name}</b>{v.description && <small>{v.description}</small>}</a>)}</div></>}
-      <form onSubmit={go}>
-        <h3 className="sub"><Lock size={14} /> {challenge ? 'Two-factor authentication' : 'Admin sign-in'}</h3>
-        {!challenge ? (
-          <input type="password" autoFocus autoComplete="current-password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        ) : (
-          <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus placeholder="6-digit authenticator code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
-        )}
-        {err && <p className="err-inline">{err}</p>}
-        <button className="btn-primary" disabled={busy || (challenge ? code.length !== 6 : !pw)}>{busy ? 'Verifying…' : challenge ? 'Verify code' : 'Sign in'}</button>
-        {challenge && <button type="button" className="link-btn" onClick={() => { setChallenge(''); setCode(''); setErr(''); }}>Back to password</button>}
-      </form>
-    </div></div>
+    <div className="auth-stage">
+      <div className="auth-ambient" aria-hidden="true" />
+      <div className="login-card glass-panel">
+        <div className="auth-brand">
+          <img src="/blue_angels.png" alt="Logo" className="auth-crest" />
+          <div>
+            <h2>Sales dashboards</h2>
+            <p className="hint">Modern Trade Performance Suite</p>
+          </div>
+        </div>
+        {views.length > 0 && <><h3 className="sub">Published views</h3><div className="pub-list">{views.map((v) => <a key={v.id} href={`#/v/${v.slug}`}><b>{v.name}</b>{v.description && <small>{v.description}</small>}</a>)}</div></>}
+        <form onSubmit={go}>
+          <h3 className="sub"><Lock size={14} /> {challenge ? 'Two-factor authentication' : 'Admin sign-in'}</h3>
+          {!challenge ? (
+            <input type="password" autoFocus autoComplete="current-password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
+          ) : (
+            <input type="text" inputMode="numeric" autoComplete="one-time-code" maxLength={6} autoFocus placeholder="6-digit authenticator code" value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} />
+          )}
+          {err && <p className="err-inline">{err}</p>}
+          <button className="btn-primary" disabled={busy || (challenge ? code.length !== 6 : !pw)}>{busy ? 'Verifying…' : challenge ? 'Verify code' : 'Sign in'}</button>
+          {challenge && <button type="button" className="link-btn" onClick={() => { setChallenge(''); setCode(''); setErr(''); }}>Back to password</button>}
+        </form>
+      </div>
+    </div>
   );
 }
 
@@ -57,16 +66,25 @@ export function ViewerLogin({ onDone }) {
     finally { setBusy(false); }
   };
   return (
-    <div className="center-screen"><div className="login-card panel">
-      <h2>View sign-in</h2>
-      <form onSubmit={go}>
-        <h3 className="sub"><Lock size={14} /> Enter your credentials</h3>
-        <input type="text" autoFocus autoComplete="username" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} />
-        <input type="password" autoComplete="current-password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
-        {err && <p className="err-inline">{err}</p>}
-        <button className="btn-primary" disabled={busy || !username.trim() || !pw}>{busy ? 'Signing in…' : 'Sign in'}</button>
-      </form>
-    </div></div>
+    <div className="auth-stage">
+      <div className="auth-ambient" aria-hidden="true" />
+      <div className="login-card glass-panel">
+        <div className="auth-brand">
+          <img src="/blue_angels.png" alt="Logo" className="auth-crest" />
+          <div>
+            <h2>View sign-in</h2>
+            <p className="hint">Sign in to access shared performance reports</p>
+          </div>
+        </div>
+        <form onSubmit={go}>
+          <h3 className="sub"><Lock size={14} /> Enter your credentials</h3>
+          <input type="text" autoFocus autoComplete="username" placeholder="Username" value={username} onChange={(e) => setUsername(e.target.value)} />
+          <input type="password" autoComplete="current-password" placeholder="Password" value={pw} onChange={(e) => setPw(e.target.value)} />
+          {err && <p className="err-inline">{err}</p>}
+          <button className="btn-primary" disabled={busy || !username.trim() || !pw}>{busy ? 'Signing in…' : 'Sign in'}</button>
+        </form>
+      </div>
+    </div>
   );
 }
 

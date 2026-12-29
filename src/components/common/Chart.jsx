@@ -27,7 +27,55 @@ function Chart({ option, onEvents, height = '100%' }) {
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const opt = useMemo(() => ({ color: dark ? theme.palette.map((c) => lift(c)) : theme.palette, animation: false, textStyle: { fontFamily: 'var(--font), system-ui, sans-serif' }, ...themeize(option, theme, dark) }), [option, theme, dark]);
+  const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const opt = useMemo(() => {
+    const base = themeize(option, theme, dark);
+    const series = Array.isArray(base?.series) ? base.series.map((s) => {
+      if (s?.type === 'bar') {
+        return {
+          ...s,
+          itemStyle: {
+            borderRadius: 6,
+            borderColor: dark ? 'rgba(255,255,255,0.22)' : 'rgba(255,255,255,0.55)',
+            borderWidth: 1,
+            shadowBlur: 14,
+            shadowColor: dark ? 'rgba(0,0,0,0.5)' : 'rgba(15,23,42,0.22)',
+            shadowOffsetX: 3,
+            shadowOffsetY: 6,
+            ...(s.itemStyle || {}),
+          },
+        };
+      }
+      if (s?.type === 'line') {
+        return {
+          ...s,
+          lineStyle: {
+            width: 3,
+            shadowBlur: 10,
+            shadowColor: dark ? 'rgba(56,189,248,0.4)' : 'rgba(15,23,42,0.2)',
+            shadowOffsetY: 5,
+            ...(s.lineStyle || {}),
+          },
+        };
+      }
+      return s;
+    }) : base?.series;
+    return {
+      color: dark ? theme.palette.map((c) => lift(c)) : theme.palette,
+      animation: !reduced,
+      animationDuration: 650,
+      animationEasing: 'cubicOut',
+      textStyle: { fontFamily: 'var(--font), system-ui, sans-serif' },
+      tooltip: {
+        backgroundColor: dark ? 'rgba(15, 23, 42, 0.88)' : 'rgba(255, 255, 255, 0.92)',
+        borderColor: dark ? 'rgba(148, 163, 184, 0.2)' : 'rgba(15, 23, 42, 0.08)',
+        textStyle: { color: dark ? '#f8fafc' : '#0f172a', fontFamily: 'var(--font), sans-serif' },
+        extraCssText: 'backdrop-filter: blur(12px); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.16);',
+      },
+      ...base,
+      ...(series ? { series } : {}),
+    };
+  }, [option, theme, dark, reduced]);
   return <div ref={wrapRef} style={{ width: '100%', height, minWidth: 0 }}><ReactECharts ref={chartRef} key={dark ? 'd' : 'l'} theme={dark ? 'dash-dark' : undefined} option={opt} onEvents={onEvents} style={{ height: '100%', width: '100%' }} notMerge lazyUpdate /></div>;
 }
 export default React.memo(Chart);

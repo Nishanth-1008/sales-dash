@@ -152,9 +152,8 @@ export function derivePhone(canvas: CanvasV2): CanvasV2 {
     const ordered = [...pg.widgets].sort((a, b) => a.pos.y - b.pos.y || a.pos.x - b.pos.x);
     let row = 0, x = 0, rowH = 0;
     const widgets = ordered.map((w) => {
-      const isPacing = w.type === 'kpi' && (w.cfg?.kind === 'pacing' || w.cfg?.preset === 'pacing' || w.cfg?.metric === 'pacing');
-      const wdt = w.type === 'kpi' ? (isPacing ? 8 : 4) : 8;
-      const h = isPacing ? 4 : w.type === 'kpi' ? 5 : w.type === 'text' ? w.pos.h : w.type === 'matrix' ? Math.max(w.pos.h, 22) : w.type === 'target' ? 13 : Math.min(Math.max(w.pos.h, 12), 16);
+      const wdt = w.type === 'kpi' ? 4 : 8;
+      const h = w.type === 'kpi' ? 5 : w.type === 'text' ? w.pos.h : w.type === 'matrix' ? Math.max(w.pos.h, 22) : w.type === 'target' ? 13 : Math.min(Math.max(w.pos.h, 12), 16);
       if (x + wdt > cols) { row += rowH; x = 0; rowH = 0; }
       const pos = { x, y: row, w: wdt, h };
       x += wdt;
