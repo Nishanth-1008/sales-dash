@@ -487,6 +487,12 @@ function projectSnapshotForView(parsedWorkbook, spec) {
   return { ...parsedWorkbook, tables };
 }
 
+// server/push.mjs
+var tokens = /* @__PURE__ */ new Set();
+function registerPushToken(token) {
+  if (typeof token === "string" && token.length > 10) tokens.add(token);
+}
+
 // src/engine/parse.ts
 import * as XLSX from "xlsx";
 
@@ -1333,6 +1339,11 @@ async function handleApi(req, res) {
         await db.query("UPDATE viewer_sessions SET revoked_at = $1 WHERE id = $2", [Date.now(), v.sessionId]);
       }
       return json(res, 200, { ok: true }, { "Set-Cookie": cookieHeader(VIEWER_COOKIE, "", 0, isHttpsReq(req)) }), true;
+    }
+    if (p === "/api/push/register" && m === "POST") {
+      const { token } = await readJson(req);
+      registerPushToken(token);
+      return json(res, 200, { ok: true }), true;
     }
     if (p === "/api/viewer/heartbeat" && m === "POST") {
       const v = await getViewer(req, db);

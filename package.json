@@ -20,6 +20,7 @@
     "@capacitor/android": "^9.2.1",
     "@capacitor/core": "^9.2.1",
     "@capacitor/haptics": "^9.0.0",
+    "@capacitor/push-notifications": "^9.0.3",
     "@react-three/fiber": "^8.18.0",
     "@tanstack/react-table": "^8.21.3",
     "@types/three": "^0.187.0",

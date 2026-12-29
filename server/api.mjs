@@ -4,6 +4,7 @@ import { getDb } from './db.mjs';
 import { uploadObject, downloadObject, WORKBOOKS_BUCKET, isStorageConfigured } from './storage.mjs';
 import { generateSalesInsights, isAiConfigured } from './ai.mjs';
 import { encodeSnapshot, decodeSnapshot, projectSnapshotForView } from './snapshot.mjs';
+import { registerPushToken, notifyPushSubscribers } from './push.mjs';
 import { parseWorkbook } from '../src/engine/parse.ts';
 import { lockSchemaContract, validateAgainstContract } from '../src/engine/contract.ts';
 
@@ -322,6 +323,11 @@ export async function handleApi(req, res) {
         await db.query('UPDATE viewer_sessions SET revoked_at = $1 WHERE id = $2', [Date.now(), v.sessionId]);
       }
       return json(res, 200, { ok: true }, { 'Set-Cookie': cookieHeader(VIEWER_COOKIE, '', 0, isHttpsReq(req)) }), true;
+    }
+    if (p === '/api/push/register' && m === 'POST') {
+      const { token } = await readJson(req);
+      registerPushToken(token);
+      return json(res, 200, { ok: true }), true;
     }
     if (p === '/api/viewer/heartbeat' && m === 'POST') {
       const v = await getViewer(req, db);

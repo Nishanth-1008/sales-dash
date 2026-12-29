@@ -31,6 +31,7 @@ export const api = {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ activityId, durationMs }),
   }).catch(() => {}),
+  registerPushToken: (token: string) => call('/push/register', { method: 'POST', body: JSON.stringify({ token }) }),
   getViewerSecurity: () => call('/security/viewers'),
   setViewerAuthRequired: (viewerAuthRequired: boolean) => call('/security/viewers/settings', { method: 'PUT', body: { viewerAuthRequired } }),
   createViewerUser: (username: string, password: string) => call('/security/viewers', { method: 'POST', body: { username, password } }),

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Lock, Eye, LogOut } from 'lucide-react';
 import Canvas from './components/canvas/Canvas';
 import FilterBar from './components/explorer/FilterBar';
@@ -9,6 +9,7 @@ import { useDatasetStore } from './state/datasetStore';
 import { useSessionStore } from './state/sessionStore';
 import { api } from './engine/api';
 import { isBiometricSupported, isBiometricEnabled, setBiometricEnabled, promptBiometricUnlock } from './engine/biometrics';
+import { initPushSync } from './engine/pushSync';
 
 const VS_CACHE_KEY = 'dash.viewerSession';
 const readCachedVS = () => { try { const r = localStorage.getItem(VS_CACHE_KEY); return r ? JSON.parse(r) : null; } catch { return null; } };
@@ -101,9 +102,13 @@ export default function PublicApp({ slug, previewId }) {
   const { loadPublic, dataset, loading, loadingMsg, error, config, publicView, offlineCachedAt } = useDatasetStore(); const toast = useSessionStore((s) => s.toast);
   const [vSession, setVSession] = useState(() => (previewId ? { authenticated: true, viewerAuthRequired: false, username: null } : readCachedVS()));
   const [pubViews, setPubViews] = useState([]);
-  const [bioLocked, setBioLocked] = useState(() => !previewId && isBiometricSupported() && isBiometricEnabled() && !!readCachedVS()?.authenticated);
+  const [bioLocked, setBioLocked] = useState(() => !previewId && isBiometricSupported() && !!readCachedVS()?.authenticated);
+  const bioPrompting = useRef(false);
   const runBiometric = () => {
+    if (bioPrompting.current) return;
+    bioPrompting.current = true;
     promptBiometricUnlock('Unlock Sales Dashboard').then((ok) => {
+      bioPrompting.current = false;
       if (ok) setBioLocked(false);
     });
   };
@@ -131,8 +136,12 @@ export default function PublicApp({ slug, previewId }) {
   }, [slug, previewId, loadPublic]);
   useEffect(() => {
     if (!vSession?.authenticated) return;
+    initPushSync(() => loadPublic({ slug, previewId }));
     const onVisible = () => {
-      if (document.visibilityState === 'visible') loadPublic({ slug, previewId });
+      if (document.visibilityState === 'visible') {
+        loadPublic({ slug, previewId });
+        if (!previewId && isBiometricSupported() && !bioPrompting.current) setBioLocked(true);
+      }
     };
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
