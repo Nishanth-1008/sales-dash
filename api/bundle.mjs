@@ -1,5 +1,5 @@
 // server/api.mjs
-import crypto2 from "node:crypto";
+import crypto3 from "node:crypto";
 import { createRemoteJWKSet, jwtVerify } from "jose";
 
 // server/db.mjs
@@ -488,9 +488,64 @@ function projectSnapshotForView(parsedWorkbook, spec) {
 }
 
 // server/push.mjs
+import crypto from "node:crypto";
 var tokens = /* @__PURE__ */ new Set();
 function registerPushToken(token) {
   if (typeof token === "string" && token.length > 10) tokens.add(token);
+}
+async function getAccessToken(sa) {
+  const now = Math.floor(Date.now() / 1e3);
+  const header = Buffer.from(JSON.stringify({ alg: "RS256", typ: "JWT" })).toString("base64url");
+  const claim = Buffer.from(JSON.stringify({
+    iss: sa.client_email,
+    scope: "https://www.googleapis.com/auth/firebase.messaging",
+    aud: "https://oauth2.googleapis.com/token",
+    iat: now,
+    exp: now + 3600
+  })).toString("base64url");
+  const sig = crypto.createSign("RSA-SHA256").update(`${header}.${claim}`).sign(sa.private_key, "base64url");
+  const res = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer", assertion: `${header}.${claim}.${sig}` })
+  });
+  const data = await res.json();
+  return data.access_token;
+}
+async function notifyPushSubscribers(reason = "update") {
+  const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+  if (!raw || !tokens.size) return;
+  try {
+    const sa = JSON.parse(raw);
+    const accessToken = await getAccessToken(sa);
+    if (!accessToken) return;
+    const url = `https://fcm.googleapis.com/v1/projects/${sa.project_id}/messages:send`;
+    const isData = reason === "dataset_uploaded";
+    const title = isData ? "Sales Dashboard \xB7 New Data" : "Sales Dashboard \xB7 View Updated";
+    const body = isData ? "Fresh sales data is live. Tap to view the latest numbers." : "A dashboard view was just updated. Tap to open.";
+    await Promise.allSettled([...tokens].map(async (token) => {
+      const r = await fetch(url, {
+        method: "POST",
+        headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({
+          message: {
+            token,
+            notification: { title, body },
+            data: { type: "sync", reason, ts: String(Date.now()) },
+            android: {
+              priority: "high",
+              notification: {
+                channel_id: "sales_updates",
+                color: "#3b82f6"
+              }
+            }
+          }
+        })
+      });
+      if (r.status === 404 || r.status === 410) tokens.delete(token);
+    }));
+  } catch {
+  }
 }
 
 // src/engine/parse.ts
@@ -908,7 +963,7 @@ function validateAgainstContract(parsed, contract, prevTableRows = {}) {
 }
 
 // server/auth.mjs
-import crypto from "node:crypto";
+import crypto2 from "node:crypto";
 var SESSION_COOKIE = "dash_session";
 var VIEWER_COOKIE = "viewer_session";
 var SESSION_TTL_MS = 12 * 60 * 60 * 1e3;
@@ -917,11 +972,11 @@ function timingSafeStrEq(a, b) {
   const ba = Buffer.from(String(a));
   const bb = Buffer.from(String(b));
   if (ba.length !== bb.length) return false;
-  return crypto.timingSafeEqual(ba, bb);
+  return crypto2.timingSafeEqual(ba, bb);
 }
 function hashPassword(password) {
-  const salt = crypto.randomBytes(16).toString("hex");
-  const derived = crypto.scryptSync(String(password), salt, 64).toString("hex");
+  const salt = crypto2.randomBytes(16).toString("hex");
+  const derived = crypto2.scryptSync(String(password), salt, 64).toString("hex");
   return `scrypt$${salt}$${derived}`;
 }
 function verifyPassword(input, { password = "", passwordHash = "" }) {
@@ -929,10 +984,10 @@ function verifyPassword(input, { password = "", passwordHash = "" }) {
     const parts = passwordHash.split("$");
     if (parts.length !== 3) return false;
     const [, salt, expectedHex] = parts;
-    const derived = crypto.scryptSync(String(input || ""), salt, 64);
+    const derived = crypto2.scryptSync(String(input || ""), salt, 64);
     const expected = Buffer.from(expectedHex, "hex");
     if (derived.length !== expected.length) return false;
-    return crypto.timingSafeEqual(derived, expected);
+    return crypto2.timingSafeEqual(derived, expected);
   }
   if (!password) return true;
   return timingSafeStrEq(input || "", password);
@@ -959,7 +1014,7 @@ function generateTotp(secretBase32, nowMs = Date.now(), stepSec = 30) {
   const counter = Math.floor(nowMs / 1e3 / stepSec);
   const buf = Buffer.alloc(8);
   buf.writeBigUInt64BE(BigInt(counter));
-  const hmac = crypto.createHmac("sha1", key).update(buf).digest();
+  const hmac = crypto2.createHmac("sha1", key).update(buf).digest();
   const offset = hmac[hmac.length - 1] & 15;
   const code = (hmac[offset] & 127) << 24 | (hmac[offset + 1] & 255) << 16 | (hmac[offset + 2] & 255) << 8 | hmac[offset + 3] & 255;
   return String(code % 1e6).padStart(6, "0");
@@ -975,14 +1030,14 @@ function verifyTotp(secretBase32, code, nowMs = Date.now(), windowSteps = 1) {
 }
 function signToken(data, secret, ttlMs) {
   const payload = Buffer.from(JSON.stringify({ ...data, exp: Date.now() + ttlMs })).toString("base64url");
-  const sig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  const sig = crypto2.createHmac("sha256", secret).update(payload).digest("base64url");
   return `${payload}.${sig}`;
 }
 function verifyToken(token, secret) {
   const parts = String(token || "").split(".");
   if (parts.length !== 2) return null;
   const [payload, sig] = parts;
-  const expectedSig = crypto.createHmac("sha256", secret).update(payload).digest("base64url");
+  const expectedSig = crypto2.createHmac("sha256", secret).update(payload).digest("base64url");
   if (!timingSafeStrEq(sig, expectedSig)) return null;
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
@@ -1014,7 +1069,7 @@ function sessionCookieHeader(token, maxAgeSec, secure) {
   return cookieHeader(SESSION_COOKIE, token, maxAgeSec, secure);
 }
 function hashIp(ip, secret) {
-  return crypto.createHmac("sha256", secret).update(String(ip || "local")).digest("hex").slice(0, 32);
+  return crypto2.createHmac("sha256", secret).update(String(ip || "local")).digest("hex").slice(0, 32);
 }
 function lockoutDurationMs(failCount) {
   if (failCount >= 15) return 60 * 6e4;
@@ -1028,7 +1083,7 @@ var PASSWORD = process.env.ADMIN_PASSWORD || "";
 var PASSWORD_HASH = process.env.ADMIN_PASSWORD_HASH || "";
 var TOTP_SECRET = process.env.ADMIN_TOTP_SECRET || "";
 var AUTH_REQUIRED = !!(PASSWORD || PASSWORD_HASH);
-var SECRET = process.env.SESSION_SECRET || crypto2.createHash("sha256").update(process.env.DATABASE_URL || "dev-session-secret").digest("hex");
+var SECRET = process.env.SESSION_SECRET || crypto3.createHash("sha256").update(process.env.DATABASE_URL || "dev-session-secret").digest("hex");
 var MAX_BODY = 150 * 1024 * 1024;
 var NEON_AUTH_BASE_URL = process.env.NEON_AUTH_BASE_URL || "";
 var NEON_AUTH_JWKS_URL = process.env.NEON_AUTH_JWKS_URL || "";
@@ -1090,7 +1145,7 @@ var getActor = async (req, db) => {
 var isAdmin = async (req, db) => (await getActor(req, db)).admin;
 var clientIp = (req) => String(req.headers["x-forwarded-for"] || req.socket?.remoteAddress || "local").split(",")[0].trim();
 var issueSession = async (req, res, db, ipHash) => {
-  const jti = crypto2.randomUUID();
+  const jti = crypto3.randomUUID();
   const now = Date.now();
   const exp = now + SESSION_TTL_MS;
   const ua = String(req.headers["user-agent"] || "").slice(0, 240);
@@ -1159,7 +1214,7 @@ var canAccessPublic = async (req, db) => {
 var recordViewerActivity = async (db, viewer, action, slug2 = null) => {
   if (!viewer) return null;
   const now = Date.now();
-  const id = crypto2.randomUUID();
+  const id = crypto3.randomUUID();
   try {
     await db.query(
       "UPDATE viewer_users SET last_seen_at = $1, last_view_slug = COALESCE($2, last_view_slug) WHERE id = $3",
@@ -1178,7 +1233,7 @@ var logAudit = async (db, actorId, action, resourceType, resourceId, metadata = 
   try {
     await db.query(
       "INSERT INTO audit_logs (id, actor_id, action, resource_type, resource_id, metadata, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-      [crypto2.randomUUID(), actorId, action, resourceType, resourceId || null, JSON.stringify(metadata), Date.now()]
+      [crypto3.randomUUID(), actorId, action, resourceType, resourceId || null, JSON.stringify(metadata), Date.now()]
     );
   } catch {
   }
@@ -1203,7 +1258,7 @@ var saveViewVersion = async (db, cur, note = "Before update") => {
   try {
     await db.query(
       "INSERT INTO view_versions (id, view_id, name, spec, workbook_id, created_at, note) VALUES ($1,$2,$3,$4,$5,$6,$7)",
-      [crypto2.randomUUID(), cur.id, cur.name, cur.spec, cur.workbook_id || null, Date.now(), note]
+      [crypto3.randomUUID(), cur.id, cur.name, cur.spec, cur.workbook_id || null, Date.now(), note]
     );
     await db.query(
       "DELETE FROM view_versions WHERE view_id = $1 AND id NOT IN (SELECT id FROM view_versions WHERE view_id = $1 ORDER BY created_at DESC LIMIT 25)",
@@ -1318,7 +1373,7 @@ async function handleApi(req, res) {
         return json(res, 401, { error: lockMs ? `Invalid credentials. Locked for ${Math.round(lockMs / 1e3)}s.` : "Invalid username or password." }), true;
       }
       await db.query("DELETE FROM auth_attempts WHERE ip_hash = $1", [ipHash]);
-      const jti = crypto2.randomUUID();
+      const jti = crypto3.randomUUID();
       const now = Date.now();
       await db.query(
         "INSERT INTO viewer_sessions (id, user_id, created_at, expires_at, ip_hash) VALUES ($1,$2,$3,$4,$5)",
@@ -1327,7 +1382,7 @@ async function handleApi(req, res) {
       await db.query("UPDATE viewer_users SET last_login_at = $1, last_seen_at = $1 WHERE id = $2", [now, u.id]);
       await db.query(
         "INSERT INTO viewer_activity (id, user_id, username, action, view_slug, created_at) VALUES ($1,$2,$3,$4,$5,$6)",
-        [crypto2.randomUUID(), u.id, u.username, "login", null, now]
+        [crypto3.randomUUID(), u.id, u.username, "login", null, now]
       );
       const tok = signToken({ role: "viewer", jti, uid: u.id }, SECRET, SESSION_TTL_MS);
       const cookie = cookieHeader(VIEWER_COOKIE, tok, Math.floor(SESSION_TTL_MS / 1e3), isHttpsReq(req));
@@ -1343,6 +1398,11 @@ async function handleApi(req, res) {
     if (p === "/api/push/register" && m === "POST") {
       const { token } = await readJson(req);
       registerPushToken(token);
+      return json(res, 200, { ok: true }), true;
+    }
+    if (p === "/api/push/test" && m === "POST") {
+      if (!await requireAdmin(req, res, db)) return true;
+      await notifyPushSubscribers("dataset_uploaded");
       return json(res, 200, { ok: true }), true;
     }
     if (p === "/api/viewer/heartbeat" && m === "POST") {
@@ -1437,7 +1497,7 @@ async function handleApi(req, res) {
       if (!uname || String(password || "").length < 4) return json(res, 400, { error: "Username and password (min 4 chars) are required." }), true;
       const exists = (await db.query("SELECT id FROM viewer_users WHERE LOWER(username) = LOWER($1)", [uname])).rows[0];
       if (exists) return json(res, 409, { error: "Username already exists." }), true;
-      const id = crypto2.randomUUID();
+      const id = crypto3.randomUUID();
       await db.query(
         "INSERT INTO viewer_users (id, username, password_hash, active, created_at) VALUES ($1,$2,$3,TRUE,$4)",
         [id, uname, hashPassword(password), Date.now()]
@@ -1468,7 +1528,7 @@ async function handleApi(req, res) {
     if (p === "/api/views" && m === "POST") {
       const b = await readJson(req);
       if (!b.name?.trim() || !b.spec) return json(res, 400, { error: "A view needs a name and a spec." }), true;
-      const id = crypto2.randomUUID();
+      const id = crypto3.randomUUID();
       const now = Date.now();
       const slug2 = await uniqueSlug(db, slugify(b.slug || b.name));
       await db.query(
@@ -1550,7 +1610,7 @@ async function handleApi(req, res) {
     if (p === "/api/workbooks" && m === "POST") {
       const buf = await readBody(req);
       if (!buf.length) return json(res, 400, { error: "Empty upload." }), true;
-      const checksum = crypto2.createHash("sha256").update(buf).digest("hex");
+      const checksum = crypto3.createHash("sha256").update(buf).digest("hex");
       const id = checksum.slice(0, 24);
       const name = decodeURIComponent(req.headers["x-filename"] || "workbook");
       const contentType = req.headers["content-type"] || "application/octet-stream";
@@ -1593,7 +1653,7 @@ async function handleApi(req, res) {
       if (!contract && lock) {
         contract = lockSchemaContract(parsed, seriesId);
       }
-      const checksum = crypto2.createHash("sha256").update(buf).digest("hex");
+      const checksum = crypto3.createHash("sha256").update(buf).digest("hex");
       const workbookId = checksum.slice(0, 24);
       const existingWb = await db.query("SELECT id FROM workbooks WHERE id = $1", [workbookId]);
       if (existingWb.rows.length === 0) {
@@ -1612,7 +1672,7 @@ async function handleApi(req, res) {
           [workbookId, name, buf.length, Date.now(), storageStatus === "uploaded" ? null : buf, storageKey, storageBucket, req.headers["content-type"] || "application/octet-stream", checksum, storageStatus]
         );
       }
-      const datasetId = crypto2.randomUUID();
+      const datasetId = crypto3.randomUUID();
       const now = Date.now();
       const snapBuf = encodeSnapshot(parsed);
       if (!seriesRow) {
@@ -1665,7 +1725,7 @@ async function handleApi(req, res) {
       const b = await readJson(req);
       if (!b.question && !b.summary) return json(res, 400, { error: "Provide a question or aggregated summary." }), true;
       const result = await generateSalesInsights({ question: b.question, summary: b.summary, model: b.model });
-      const reportId = crypto2.randomUUID();
+      const reportId = crypto3.randomUUID();
       await db.query(
         "INSERT INTO ai_reports (id, workbook_id, report_type, model, result, created_by, created_at) VALUES ($1,$2,$3,$4,$5,$6,$7)",
         [reportId, b.workbookId || null, b.reportType || "insights", result.model, JSON.stringify(result), actor.actorId, Date.now()]

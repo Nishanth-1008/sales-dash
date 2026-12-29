@@ -329,6 +329,11 @@ export async function handleApi(req, res) {
       registerPushToken(token);
       return json(res, 200, { ok: true }), true;
     }
+    if (p === '/api/push/test' && m === 'POST') {
+      if (!(await requireAdmin(req, res, db))) return true;
+      await notifyPushSubscribers('dataset_uploaded');
+      return json(res, 200, { ok: true }), true;
+    }
     if (p === '/api/viewer/heartbeat' && m === 'POST') {
       const v = await getViewer(req, db);
       if (!v) return json(res, 204, {}), true;
