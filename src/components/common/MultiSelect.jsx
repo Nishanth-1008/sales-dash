@@ -1,6 +1,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, X } from 'lucide-react';
+import { hapticTap } from '../../engine/haptics';
 
 export default function MultiSelect({ label, options, selected, onChange, hint, single = false, minimal = false }) {
   const [open, setOpen] = useState(false); const [q, setQ] = useState(''); const ref = useRef(null); const popRef = useRef(null);
@@ -33,7 +34,7 @@ export default function MultiSelect({ label, options, selected, onChange, hint, 
   const shown = options.filter((o) => String(o.label ?? o.value).toLowerCase().includes(q.toLowerCase())).slice(0, 300);
   const active = selected.length > 0;
   const text = !active ? 'All' : selected.length === 1 ? (options.find((o) => o.value === selected[0])?.label ?? selected[0]) : `${selected.length} selected`;
-  const toggle = (v) => (single ? (onChange(selected[0] === v ? [] : [v]), setOpen(false)) : onChange(selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v]));
+  const toggle = (v) => { hapticTap(); return single ? (onChange(selected[0] === v ? [] : [v]), setOpen(false)) : onChange(selected.includes(v) ? selected.filter((x) => x !== v) : [...selected, v]); };
   const pop = open ? (
     <div
       ref={popRef}
@@ -55,7 +56,7 @@ export default function MultiSelect({ label, options, selected, onChange, hint, 
   ) : null;
   return (
     <div className={`ms ${active ? 'ms-active' : ''}`} ref={ref} title={hint}>
-      <button type="button" className="ms-btn" onClick={() => setOpen(!open)}><span className="ms-label">{label}</span><b>{text}</b>{active && !minimal ? <X size={13} onClick={(e) => { e.stopPropagation(); onChange([]); }} /> : <ChevronDown size={14} />}</button>
+      <button type="button" className="ms-btn" onClick={() => { hapticTap(); setOpen(!open); }}><span className="ms-label">{label}</span><b>{text}</b>{active && !minimal ? <X size={13} onClick={(e) => { e.stopPropagation(); onChange([]); }} /> : <ChevronDown size={14} />}</button>
       {pop && typeof document !== 'undefined' ? createPortal(pop, document.body) : pop}
     </div>
   );

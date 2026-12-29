@@ -8,6 +8,11 @@ import AmbientWaves from './components/common/AmbientWaves';
 import { useDatasetStore } from './state/datasetStore';
 import { useSessionStore } from './state/sessionStore';
 import { api } from './engine/api';
+import { isBiometricSupported, isBiometricEnabled, setBiometricEnabled, promptBiometricUnlock } from './engine/biometrics';
+
+const VS_CACHE_KEY = 'dash.viewerSession';
+const readCachedVS = () => { try { const r = localStorage.getItem(VS_CACHE_KEY); return r ? JSON.parse(r) : null; } catch { return null; } };
+const writeCachedVS = (vs) => { try { if (vs?.authenticated) localStorage.setItem(VS_CACHE_KEY, JSON.stringify(vs)); else localStorage.removeItem(VS_CACHE_KEY); } catch {} };
 
 /** Sign-in for the admin side; also lists the published views, which need no sign-in. */
 export function Login({ onDone }) {
@@ -93,19 +98,45 @@ export function ViewerLogin({ onDone }) {
 
 /** What viewers see: pages, filters and visualisations. No settings, no uploads, no editing. */
 export default function PublicApp({ slug, previewId }) {
-  const { loadPublic, dataset, loading, loadingMsg, error, config, publicView } = useDatasetStore(); const toast = useSessionStore((s) => s.toast);
-  const [vSession, setVSession] = useState(previewId ? { authenticated: true, viewerAuthRequired: false, username: null } : null);
+  const { loadPublic, dataset, loading, loadingMsg, error, config, publicView, offlineCachedAt } = useDatasetStore(); const toast = useSessionStore((s) => s.toast);
+  const [vSession, setVSession] = useState(() => (previewId ? { authenticated: true, viewerAuthRequired: false, username: null } : readCachedVS()));
   const [pubViews, setPubViews] = useState([]);
+  const [bioLocked, setBioLocked] = useState(() => !previewId && isBiometricSupported() && isBiometricEnabled() && !!readCachedVS()?.authenticated);
+  const runBiometric = () => {
+    promptBiometricUnlock('Unlock Sales Dashboard').then((ok) => {
+      if (ok) setBioLocked(false);
+    });
+  };
+  useEffect(() => {
+    if (bioLocked) runBiometric();
+  }, [bioLocked]);
   useEffect(() => {
     if (previewId) { loadPublic({ slug, previewId }); return; }
+    const cached = readCachedVS();
+    if (cached?.authenticated) loadPublic({ slug, previewId });
     api.viewerSession().then((vs) => {
       setVSession(vs);
+      writeCachedVS(vs);
       if (vs.authenticated) {
-        loadPublic({ slug, previewId });
+        if (!cached?.authenticated) loadPublic({ slug, previewId });
         api.listPublic().then(setPubViews).catch(() => {});
       }
-    }).catch(() => { setVSession({ authenticated: true, viewerAuthRequired: false, username: null }); loadPublic({ slug, previewId }); });
+    }).catch(() => {
+      if (!cached?.authenticated) {
+        const fallback = { authenticated: true, viewerAuthRequired: false, username: null };
+        setVSession(fallback);
+        loadPublic({ slug, previewId });
+      }
+    });
   }, [slug, previewId, loadPublic]);
+  useEffect(() => {
+    if (!vSession?.authenticated) return;
+    const onVisible = () => {
+      if (document.visibilityState === 'visible') loadPublic({ slug, previewId });
+    };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => document.removeEventListener('visibilitychange', onVisible);
+  }, [slug, previewId, vSession?.authenticated, loadPublic]);
   useEffect(() => {
     const aid = publicView?.activityId;
     if (!aid) return;
@@ -127,7 +158,20 @@ export default function PublicApp({ slug, previewId }) {
   useAppearance();
   if (!vSession) return <div className="center-screen"><div className="loading-screen-brand"><img src="/blue_angels.jpeg" alt="Logo" className="loading-logo" /><div className="loading-bar-wrap"><div className="spinner" /> Checking access…</div></div></div>;
   if (vSession.viewerAuthRequired && !vSession.authenticated) {
-    return <ViewerLogin onDone={() => api.viewerSession().then((vs) => { setVSession(vs); if (vs.authenticated) { loadPublic({ slug, previewId }); api.listPublic().then(setPubViews).catch(() => {}); } })} />;
+    return <ViewerLogin onDone={() => api.viewerSession().then((vs) => { setVSession(vs); writeCachedVS(vs); if (vs.authenticated) { if (isBiometricSupported()) setBiometricEnabled(true); loadPublic({ slug, previewId }); api.listPublic().then(setPubViews).catch(() => {}); } })} />;
+  }
+  if (bioLocked) {
+    return (
+      <div className="center-screen">
+        <div className="panel" style={{ maxWidth: 340, textAlign: 'center', display: 'flex', flexDirection: 'column', gap: 14, alignItems: 'center' }}>
+          <img src="/blue_angels.jpeg" alt="Logo" className="loading-logo" />
+          <h2 style={{ margin: 0, fontSize: 18 }}>Dashboard Locked</h2>
+          <p className="muted" style={{ margin: 0, fontSize: 13 }}>Verify with fingerprint or face unlock to continue.</p>
+          <button className="btn primary" style={{ width: '100%' }} onClick={runBiometric}>Unlock with Biometrics</button>
+          <button className="btn" style={{ width: '100%' }} onClick={() => { setBioLocked(false); setBiometricEnabled(false); writeCachedVS(null); setVSession({ authenticated: false, viewerAuthRequired: true, username: null }); }}>Use Password</button>
+        </div>
+      </div>
+    );
   }
   const opt = publicView?.spec?.options || {};
   if (error) return <div className="center-screen"><div className="panel err-panel"><h2>This view is not available</h2><p>{error}</p><a className="link-btn" href="#/">Back to the start</a></div></div>;
@@ -137,6 +181,7 @@ export default function PublicApp({ slug, previewId }) {
     <div className={`app-shell public ${th?.density === 'compact' ? 'compact-density' : ''} ${th?.panelStyle === 'flat' ? 'panel-flat' : ''}`}>
       <AmbientWaves />
       {previewId && !publicView.published && <div className="preview-banner"><Eye size={14} /> Draft preview. Viewers cannot open this view until you publish it.</div>}
+      {offlineCachedAt && <div className="preview-banner">Offline — showing cached data from {new Date(offlineCachedAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}</div>}
       <header className="pub-top">
         <div className="pub-title">
           {opt.showTitle !== false && <h1>{config.title}</h1>}

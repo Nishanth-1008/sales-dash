@@ -5,6 +5,7 @@ import { buildModel } from '../engine/model';
 import { buildDefaultConfig, computeMetrics, reconcileConfig } from '../engine/calc';
 import { WIDGET_TYPES, newId, clampCanvas, clampWidget } from '../engine/canvas';
 import { api } from '../engine/api';
+import { getCachedView, setCachedView } from '../engine/offlineCache';
 import { ls, clearFile, saveFile } from '../engine/storage';
 import { setFmt } from '../engine/util';
 import { migrateConfigToV2 } from '../engine/migrate';
@@ -315,11 +316,8 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
   deleteView: async (id) => { try { await api.deleteView(id); await get().loadViews(); } catch (e: any) { notify(e.message); } },
   loadPublic: async ({ slug, previewId }) => {
     useSessionStore.getState().setMode('public');
-    set({ loading: true, error: null, loadingMsg: 'Loading view…' });
-    try {
-      const view = previewId ? await api.getView(previewId) : await api.getPublic(slug!);
-      // P3-T2: viewers download the projected snapshot (tables/columns the view uses), never the xlsx.
-      const projected = await api.getPublicData(slug!); await tick();
+    const cacheKey = `public:${previewId ? `preview:${previewId}` : slug}`;
+    const hydrate = async (view: any, projected: any, offlineCachedAt: number | null = null) => {
       const ds = buildModel(projected);
       const { config: rc } = reconcileConfig(ds, view.spec.config); let config = applyRoles(ds, migrateConfigToV2(rc, ds));
       const opt = view.spec.options || {}; const kf = (f: any) => `${f.table}::${f.col}`;
@@ -329,8 +327,37 @@ export const useDatasetStore = create<DatasetState>((set, get) => ({
       config = { ...config, filters: opt.filterIds ? config.filters.filter((f: any) => opt.filterIds.includes(kf(f))) : config.filters, canvas: clampCanvas({ ...config.canvas, pages, locked: true, activePage: pages.find((p: any) => p.id === config.canvas.activePage)?.id || pages[0].id }) };
       const mode = loadThemeMode('dash.themeMode.public') || opt.theme || 'system';
       useSessionStore.getState().setThemeMode(mode as ThemeMode);
-      set((s) => ({ dataset: ds, config, filters: defaults, lockedFilters, publicView: view, loading: false, rev: s.rev + 1 }));
-    } catch (e: any) { set({ error: e.message, loading: false }); }
+      set((s) => ({ dataset: ds, config, filters: defaults, lockedFilters, publicView: view, offlineCachedAt, loading: false, rev: s.rev + 1 } as any));
+    };
+
+    // Instant cold start: hydrate immediately from IndexedDB if available
+    const cached = await getCachedView(cacheKey);
+    const hasCache = !!(cached?.view && cached?.projected);
+    if (hasCache) {
+      await hydrate(cached.view, cached.projected, null);
+    } else {
+      set({ loading: true, error: null, loadingMsg: 'Loading view…', offlineCachedAt: null } as any);
+    }
+
+    try {
+      const view = previewId ? await api.getView(previewId) : await api.getPublic(slug!);
+      const changed = !hasCache
+        || view.updatedAt !== cached.view.updatedAt
+        || view.spec?.datasetId !== cached.view.spec?.datasetId
+        || view.spec?.businessDate !== cached.view.spec?.businessDate;
+      if (changed) {
+        // P3-T2: viewers download the projected snapshot (tables/columns the view uses), never the xlsx.
+        const projected = await api.getPublicData(slug!); await tick();
+        await setCachedView(cacheKey, { view, projected, cachedAt: Date.now() });
+        await hydrate(view, projected, null);
+      }
+    } catch (e: any) {
+      if (hasCache) {
+        set({ offlineCachedAt: cached.cachedAt || Date.now() } as any);
+      } else {
+        set({ error: e.message, loading: false });
+      }
+    }
   },
 
   setConfig: (patch) => {
