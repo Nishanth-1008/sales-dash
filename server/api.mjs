@@ -365,8 +365,16 @@ export async function handleApi(req, res) {
       const r = rows[0];
       if (!r) return json(res, 404, { error: 'This view does not exist or is not published.' }), true;
       const activityId = await recordViewerActivity(db, access.viewer, 'view.open', slug);
+      const viewObj = rowToView(r);
+      if ((r.dataset_policy ?? 'latest') !== 'pinned') {
+        const latestDs = (await db.query('SELECT id, business_date, created_at FROM datasets ORDER BY created_at DESC LIMIT 1')).rows[0];
+        if (latestDs) {
+          viewObj.spec = { ...(viewObj.spec || {}), datasetId: latestDs.id, businessDate: latestDs.business_date ?? viewObj.spec?.businessDate };
+          viewObj.updatedAt = Math.max(Number(viewObj.updatedAt || 0), Number(latestDs.created_at || 0));
+        }
+      }
       res.setHeader('Cache-Control', 'no-store');
-      return json(res, 200, { ...rowToView(r), ...(activityId ? { activityId } : {}) }), true;
+      return json(res, 200, { ...viewObj, ...(activityId ? { activityId } : {}) }), true;
     }
     mm = p.match(/^\/api\/public\/views\/([^/]+)\/data$/);
     if (mm && m === 'GET') {
@@ -376,7 +384,13 @@ export async function handleApi(req, res) {
       const view = rows[0];
       if (!view) return json(res, 404, { error: 'This view does not exist or is not published.' }), true;
       const spec = JSON.parse(view.spec || '{}');
-      let snapRow = (await db.query('SELECT snapshot FROM datasets WHERE workbook_id = $1 ORDER BY created_at DESC LIMIT 1', [spec.workbookId || view.workbook_id])).rows[0];
+      let snapRow = null;
+      if ((view.dataset_policy ?? 'latest') === 'pinned' && spec.datasetId) {
+        snapRow = (await db.query('SELECT snapshot FROM datasets WHERE id = $1', [spec.datasetId])).rows[0];
+      }
+      if (!snapRow && (view.dataset_policy ?? 'latest') === 'pinned') {
+        snapRow = (await db.query('SELECT snapshot FROM datasets WHERE workbook_id = $1 ORDER BY created_at DESC LIMIT 1', [spec.workbookId || view.workbook_id])).rows[0];
+      }
       if (!snapRow) snapRow = (await db.query('SELECT snapshot FROM datasets ORDER BY created_at DESC LIMIT 1')).rows[0];
       if (!snapRow) return json(res, 404, { error: 'No data available for this view.' }), true;
       const parsed = decodeSnapshot(Buffer.from(snapRow.snapshot));
